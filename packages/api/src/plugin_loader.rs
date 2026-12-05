@@ -223,7 +223,7 @@ fn parse_python_version(manifest: &Table) -> Result<Option<String>, ManifestErro
     let valid = !version.is_empty() && version.chars().all(|c| c.is_ascii_digit() || c == '.');
     if !valid {
         return Err(bad(format!("[backend]: python-version '{version}' must look like '3.10' (digits and dots only).")));
-}
+    }
     Ok(Some(version.to_string()))
 }
 
