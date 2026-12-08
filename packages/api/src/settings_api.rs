@@ -37,12 +37,19 @@ enum Target {
 fn target_of(path: &str) -> Option<Target> {
     match path.split('/').collect::<Vec<_>>().as_slice() {
         ["config", "salus"] => Some(Target::Salus),
-        ["config", "plugin", identifier] if !identifier.is_empty() => Some(Target::Plugin(identifier.to_string())),
+        ["config", "plugin", identifier] if !identifier.is_empty() => {
+            Some(Target::Plugin(identifier.to_string()))
+        }
         _ => None,
     }
 }
 
-pub async fn handle(Path((fe_pid, rest)): Path<(u32, String)>, jar: CookieJar, method: Method, body: Bytes) -> Response {
+pub async fn handle(
+    Path((fe_pid, rest)): Path<(u32, String)>,
+    jar: CookieJar,
+    method: Method,
+    body: Bytes,
+) -> Response {
     match plugin_of_frontend(fe_pid, &jar) {
         Ok(plugin) if plugin.identifier() == SETTINGS_PLUGIN => {}
         Ok(_) => return StatusCode::FORBIDDEN.into_response(),
@@ -89,7 +96,11 @@ fn configurables() -> Value {
     let mut plugins: Vec<(String, String, Configurable)> = plugin_library::get_plugins()
         .into_iter()
         .map(|(_, plugin)| {
-            (plugin.identifier(), plugin.manifest.description.name.clone(), plugin.configurable.clone().unwrap_or_default())
+            (
+                plugin.identifier(),
+                plugin.manifest.description.name.clone(),
+                plugin.configurable.clone().unwrap_or_default(),
+            )
         })
         .collect();
     plugins.sort_by_key(|(_, name, _)| name.to_lowercase());
@@ -105,19 +116,30 @@ fn configurables() -> Value {
 }
 
 /// Reads or (with `updates`) changes the config of a target. `None` means there is no such plugin.
-fn config_of(target: Target, updates: Option<Map<String, Value>>) -> Result<Option<Value>, config_loader::ConfigError> {
+fn config_of(
+    target: Target,
+    updates: Option<Map<String, Value>>,
+) -> Result<Option<Value>, config_loader::ConfigError> {
     let (path, configurable): (PathBuf, Configurable) = match target {
-        Target::Salus => (config_loader::framework_config_path(), config_loader::salus_configurable().clone()),
+        Target::Salus => (
+            config_loader::framework_config_path(),
+            config_loader::salus_configurable().clone(),
+        ),
         Target::Plugin(identifier) => {
             let Some((_, plugin)) = plugin_library::get_plugin_by_identifier(&identifier) else {
                 return Ok(None);
             };
-            (config_loader::plugin_config_path(&identifier)?, plugin.configurable.unwrap_or_default())
+            (
+                config_loader::plugin_config_path(&identifier)?,
+                plugin.configurable.unwrap_or_default(),
+            )
         }
     };
     let values = match &updates {
         None => config_loader::load_effective(&path, &configurable),
         Some(updates) => config_loader::update(&path, &configurable, updates)?,
     };
-    Ok(Some(json!({ "values": values, "stored": config_loader::stored_keys(&path) })))
+    Ok(Some(
+        json!({ "values": values, "stored": config_loader::stored_keys(&path) }),
+    ))
 }

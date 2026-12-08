@@ -1,18 +1,20 @@
-use std::io::Write;
-use crate::plugin_process_manager::{self};
+use crate::message_frame::{
+    PluginMessageFrame, ALL_FRONTENDS, FLAG_MORE_FRAGMENTS, MAX_FRAME_SIZE,
+};
 use crate::plugin_backend_executor::BackendPluginSocketHandle;
-use std::sync::{Arc, OnceLock};
-use tokio::sync::Mutex;
-use tokio::io::{ReadHalf, AsyncReadExt, WriteHalf, AsyncWriteExt, AsyncRead, AsyncWrite};
-use std::collections::HashMap;
+use crate::plugin_process_manager::{self};
+use crate::{browser_connections, http_gateway, salus_control};
 use dioxus::logger::tracing::field::debug;
 use dioxus::prelude::ReadableOptionExt;
-use tokio::task::JoinHandle;
-use crate::message_frame::{PluginMessageFrame, ALL_FRONTENDS, FLAG_MORE_FRAGMENTS, MAX_FRAME_SIZE};
-use crate::{browser_connections, http_gateway, salus_control};
-use std::sync::atomic::{AtomicU32, Ordering};
 use dioxus::prelude::*;
+use std::collections::HashMap;
+use std::io::Write;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, OnceLock};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::net::UnixStream;
+use tokio::sync::Mutex;
+use tokio::task::JoinHandle;
 
 // Cap for reassembled fragmented messages.
 const MAX_MESSAGE_SIZE: usize = 1024 * 1024 * 1024;
@@ -22,7 +24,8 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
 
 // TODO replace all "dyn" by compile time traits
 fn get_stream_writers() -> &'static Mutex<HashMap<u32, Arc<Mutex<WriteHalf<UnixStream>>>>> {
-    static WRITERS_FOR_PLUGIN: OnceLock<Mutex<HashMap<u32, Arc<Mutex<WriteHalf<UnixStream>>>>>> = OnceLock::new();
+    static WRITERS_FOR_PLUGIN: OnceLock<Mutex<HashMap<u32, Arc<Mutex<WriteHalf<UnixStream>>>>>> =
+        OnceLock::new();
     WRITERS_FOR_PLUGIN.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -33,7 +36,8 @@ async fn get_write_stream_for(backend_pid: u32) -> Option<Arc<Mutex<WriteHalf<Un
 }
 
 fn connected_since() -> &'static std::sync::Mutex<HashMap<u32, std::time::Instant>> {
-    static CONNECTED_SINCE: OnceLock<std::sync::Mutex<HashMap<u32, std::time::Instant>>> = OnceLock::new();
+    static CONNECTED_SINCE: OnceLock<std::sync::Mutex<HashMap<u32, std::time::Instant>>> =
+        OnceLock::new();
     CONNECTED_SINCE.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
 }
 
@@ -49,21 +53,33 @@ fn next_message_id() -> u32 {
 
 pub fn establish_backend_streams(
     be_pid: u32,
-    socket_handle: BackendPluginSocketHandle
+    socket_handle: BackendPluginSocketHandle,
 ) -> JoinHandle<BackendPluginSocketHandle> {
     let task = async move {
-        info!("Waiting for plugin backend [{}] to connect to socket... (1/3)", be_pid); // TODO add socket details
+        info!(
+            "Waiting for plugin backend [{}] to connect to socket... (1/3)",
+            be_pid
+        ); // TODO add socket details
 
         let stream = socket_handle.accept().await.unwrap();
 
-        info!("Plugin backend [{}] connected to socket. Establishing stream... (2/3)", be_pid);
+        info!(
+            "Plugin backend [{}] connected to socket. Establishing stream... (2/3)",
+            be_pid
+        );
 
         let (reader, writer) = tokio::io::split(stream);
 
         let arc_mutex_writer = Arc::new(Mutex::new(writer));
 
-        get_stream_writers().lock().await.insert(be_pid, arc_mutex_writer);
-        connected_since().lock().unwrap().insert(be_pid, std::time::Instant::now());
+        get_stream_writers()
+            .lock()
+            .await
+            .insert(be_pid, arc_mutex_writer);
+        connected_since()
+            .lock()
+            .unwrap()
+            .insert(be_pid, std::time::Instant::now());
 
         loop_backend_plugin_stream_read(be_pid, reader);
 
@@ -72,7 +88,10 @@ pub fn establish_backend_streams(
             salus_control::send_frontend_attached(be_pid, fe_pid).await;
         }
 
-        info!("Established backend streams for backend plugin [{}]. (3/3)", be_pid);
+        info!(
+            "Established backend streams for backend plugin [{}]. (3/3)",
+            be_pid
+        );
 
         socket_handle
     };
@@ -114,8 +133,12 @@ fn invalid_data(msg: &str) -> std::io::Error {
 async fn write_frame(be_pid: u32, frame: &PluginMessageFrame) -> std::io::Result<()> {
     let enc_frame = frame.encode()?;
 
-    let stream_mutex = get_write_stream_for(be_pid).await.ok_or(
-        std::io::Error::new(std::io::ErrorKind::NotFound, "invalid backend process id."))?;
+    let stream_mutex = get_write_stream_for(be_pid)
+        .await
+        .ok_or(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "invalid backend process id.",
+        ))?;
 
     let mut out = Vec::with_capacity(4 + enc_frame.len());
     out.extend_from_slice(&(enc_frame.len() as u32).to_le_bytes());
@@ -127,14 +150,23 @@ async fn write_frame(be_pid: u32, frame: &PluginMessageFrame) -> std::io::Result
 
 /// Sends a framework-originated message to a backend. Fails with `InvalidData` if it does not
 /// fit into one frame (fragmenting towards the backend is not implemented yet).
-pub async fn send_to_backend(be_pid: u32, frontend_process_id: u32, channel: &str, payload: Vec<u8>) -> std::io::Result<()> {
-    write_frame(be_pid, &PluginMessageFrame {
-        frontend_process_id,
-        message_id: next_message_id(),
-        flags: 0,
-        logical_channel: channel.to_string(),
-        payload,
-    }).await
+pub async fn send_to_backend(
+    be_pid: u32,
+    frontend_process_id: u32,
+    channel: &str,
+    payload: Vec<u8>,
+) -> std::io::Result<()> {
+    write_frame(
+        be_pid,
+        &PluginMessageFrame {
+            frontend_process_id,
+            message_id: next_message_id(),
+            flags: 0,
+            logical_channel: channel.to_string(),
+            payload,
+        },
+    )
+    .await
 }
 
 struct PartialMessage {
@@ -146,7 +178,10 @@ struct PartialMessage {
 type PartialMessages = HashMap<(u32, u32), PartialMessage>;
 
 /// Returns the complete message once its last fragment arrived.
-fn reassemble(partial: &mut PartialMessages, frame: PluginMessageFrame) -> Option<PluginMessageFrame> {
+fn reassemble(
+    partial: &mut PartialMessages,
+    frame: PluginMessageFrame,
+) -> Option<PluginMessageFrame> {
     let key = (frame.frontend_process_id, frame.message_id);
     let more = frame.flags & FLAG_MORE_FRAGMENTS != 0;
 
@@ -177,13 +212,23 @@ fn reassemble(partial: &mut PartialMessages, frame: PluginMessageFrame) -> Optio
 
     let entry = partial.remove(&key)?;
     if entry.poisoned {
-        warn!("Dropping fragmented message {:?}: channel mismatch or size cap exceeded", key);
+        warn!(
+            "Dropping fragmented message {:?}: channel mismatch or size cap exceeded",
+            key
+        );
         return None;
     }
-    Some(PluginMessageFrame { flags: 0, payload: entry.data, ..frame })
+    Some(PluginMessageFrame {
+        flags: 0,
+        payload: entry.data,
+        ..frame
+    })
 }
 
-async fn read_backend_frames(be_pid: u32, read_half: &mut ReadHalf<UnixStream>) -> std::io::Result<()> {
+async fn read_backend_frames(
+    be_pid: u32,
+    read_half: &mut ReadHalf<UnixStream>,
+) -> std::io::Result<()> {
     let mut partial = PartialMessages::new();
 
     loop {
@@ -209,7 +254,11 @@ async fn read_backend_frames(be_pid: u32, read_half: &mut ReadHalf<UnixStream>) 
     }
 }
 
-async fn dispatch_backend_frame(be_pid: u32, frame: PluginMessageFrame, partial: &mut PartialMessages) {
+async fn dispatch_backend_frame(
+    be_pid: u32,
+    frame: PluginMessageFrame,
+    partial: &mut PartialMessages,
+) {
     let channel = frame.logical_channel.as_str();
 
     if channel.starts_with(salus_control::SALUS_PREFIX) {
@@ -231,13 +280,19 @@ async fn dispatch_backend_frame(be_pid: u32, frame: PluginMessageFrame, partial:
 async fn forward_to_frontends(be_pid: u32, frame: PluginMessageFrame) {
     if frame.frontend_process_id == ALL_FRONTENDS {
         for fe_pid in plugin_process_manager::get_frontends_for_backend(be_pid) {
-            browser_connections::deliver_to_frontend(&PluginMessageFrame { frontend_process_id: fe_pid, ..frame.clone() });
+            browser_connections::deliver_to_frontend(&PluginMessageFrame {
+                frontend_process_id: fe_pid,
+                ..frame.clone()
+            });
         }
         return;
     }
 
     if plugin_process_manager::get_be_pid_for_fe_pid(frame.frontend_process_id) != Some(be_pid) {
-        warn!("Backend [{}]: dropping frame for frontend {} that is not bound to it", be_pid, frame.frontend_process_id);
+        warn!(
+            "Backend [{}]: dropping frame for frontend {} that is not bound to it",
+            be_pid, frame.frontend_process_id
+        );
         return;
     }
     browser_connections::deliver_to_frontend(&frame);
@@ -262,12 +317,16 @@ fn loop_backend_plugin_stream_read(be_pid: u32, mut read_half: ReadHalf<UnixStre
 }
 
 pub async fn forward_message_to_backend(message: PluginMessageFrame) -> std::io::Result<()> {
+    debug!(
+        "Sending message frame to backend: {}",
+        message.frontend_process_id
+    );
 
-    debug!("Sending message frame to backend: {}", message.frontend_process_id);
-
-    let backend_pid = plugin_process_manager::get_be_pid_for_fe_pid(message.frontend_process_id).ok_or(
-        std::io::Error::new(std::io::ErrorKind::AddrNotAvailable, "no be_pid found for fe_pid")
-    )?;
+    let backend_pid = plugin_process_manager::get_be_pid_for_fe_pid(message.frontend_process_id)
+        .ok_or(std::io::Error::new(
+            std::io::ErrorKind::AddrNotAvailable,
+            "no be_pid found for fe_pid",
+        ))?;
 
     write_frame(backend_pid, &message).await
 }

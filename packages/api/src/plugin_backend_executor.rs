@@ -1,18 +1,18 @@
 use crate::models::Plugin;
-use crate::plugin_message_router::{Stream};
+use crate::plugin_message_router::Stream;
+use dioxus::prelude::*;
+use log::error;
 use std::ffi::OsString;
+use std::fmt;
 use std::fs;
 use std::io;
 use std::os::fd::AsRawFd;
-use tokio::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::Arc;
-use dioxus::prelude::*;
-use log::error;
+use tokio::net::{UnixListener, UnixStream};
 // TODO reimplement by hand. Now it's AI generated but I want to learn :)
-
 
 pub struct BackendPluginSocketHandle {
     socket_listener: UnixListener,
@@ -33,7 +33,7 @@ impl BackendPluginSocketHandle {
         let listener = UnixListener::bind(&path)?;
         Ok(Self {
             socket_listener: listener,
-            socket_path: path
+            socket_path: path,
         })
     }
 
@@ -47,6 +47,62 @@ impl BackendPluginSocketHandle {
     }
 }
 
+/// What a sandboxed process is allowed to do. OS-independent: each OS
+/// implementation of `sandboxed_command` translates it into its own mechanism.
+pub struct SandboxPolicy {
+    /// Paths the process may read and write (e.g. the plugin folder, the socket).
+    pub read_write: Vec<PathBuf>,
+    /// Paths the process may only read (e.g. system folders).
+    pub read_only: Vec<PathBuf>,
+    /// Whether the process may use the network.
+    pub allow_network: bool,
+    /// The folder the process starts in.
+    pub working_dir: PathBuf,
+}
+
+/// Builds a command that runs `program` with `args` inside a bubblewrap sandbox
+/// configured by `policy`. Only the paths listed in the policy exist inside the
+/// sandbox; without `allow_network`, the process gets its own empty network.
+#[cfg(target_os = "linux")]
+pub fn sandboxed_command(program: &Path, args: &[OsString], policy: &SandboxPolicy) -> Command {
+    let mut cmd = Command::new("bwrap");
+    for path in &policy.read_only {
+        cmd.arg("--ro-bind").arg(path).arg(path);
+    }
+
+    for path in &policy.read_write {
+        cmd.arg("--bind").arg(path).arg(path);
+    }
+
+    if !policy.allow_network {
+        cmd.arg("--unshare-net");
+    }
+
+    // Always: minimal /dev and /proc, own process list, die together with Salus
+    cmd.args([
+        "--dev",
+        "/dev",
+        "--proc",
+        "/proc",
+        "--unshare-pid",
+        "--die-with-parent",
+    ]);
+
+    cmd.arg("--chdir").arg(&policy.working_dir);
+
+    // End of bwrap's options: the program to run inside, and its arguments
+    cmd.arg("--").arg(program).args(args);
+
+    cmd
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn sandboxed_command(program: &Path, args: &[OsString], policy: &SandboxPolicy) -> Command {
+    warn!("Process sandboxing is not implemented on this OS; running unsandboxed.");
+    let mut cmd = Command::new(program);
+    cmd.args(args).current_dir(&policy.working_dir);
+    cmd
+}
 
 pub fn execute_plugin_backend_process(
     plugin: &Plugin,
@@ -56,7 +112,6 @@ pub fn execute_plugin_backend_process(
         &plugin.plugin_folder_name,
         &plugin.manifest.backend_specs.entry_point_file_path,
     ]);
-    let entrypoint = tmp.to_str().unwrap();
 
     let path = socket_path(be_process_id);
 
@@ -65,13 +120,32 @@ pub fn execute_plugin_backend_process(
         Ok(h) => h,
         Err(e) => {
             // TODO in this case, more should happen, like the plugin should display an error message
-            info!("Could not bind Unix listener to path {}: {}", &path.display(), e.to_string());
+            info!(
+                "Could not bind Unix listener to path {}: {}",
+                &path.display(),
+                e.to_string()
+            );
             return Err(e);
         }
     };
 
-    let mut cmd = Command::new(entrypoint);
-    cmd.arg(&path); // tell the spawned process where to connect
+    let plugin_folder = PathBuf::from(&plugin.plugin_folder_name);
+
+    let policy = SandboxPolicy {
+        // system folders: Python, libraries, config (read-only)
+        read_only: ["/usr", "/lib", "/lib64", "/bin", "/etc"]
+            .iter()
+            .map(PathBuf::from)
+            .collect(),
+        // the plugin's own folder and the socket to Salus
+        read_write: vec![plugin_folder.clone(), path.clone()],
+        // medical data: no internet while the backend runs
+        allow_network: false,
+        // start inside the plugin folder
+        working_dir: plugin_folder,
+    };
+
+    let mut cmd = sandboxed_command(&tmp, &[path.clone().into_os_string()], &policy);
 
     let child = spawn_tied(&mut cmd)?;
 
@@ -149,8 +223,12 @@ fn spawn_impl(cmd: &mut Command) -> io::Result<Child> {
     }
     for (k, v) in cmd.get_envs() {
         match v {
-            Some(v) => { sh.env(k, v); }
-            None => { sh.env_remove(k); }
+            Some(v) => {
+                sh.env(k, v);
+            }
+            None => {
+                sh.env_remove(k);
+            }
         }
     }
 

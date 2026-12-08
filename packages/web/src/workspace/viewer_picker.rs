@@ -9,7 +9,12 @@ pub fn ViewerPicker() -> Element {
     let Some(request) = workspace.viewer_picker() else {
         return rsx! {};
     };
-    let file_name = request.file.rsplit('/').next().unwrap_or(&request.file).to_string();
+    let file_name = request
+        .file
+        .rsplit('/')
+        .next()
+        .unwrap_or(&request.file)
+        .to_string();
 
     rsx! {
         div {

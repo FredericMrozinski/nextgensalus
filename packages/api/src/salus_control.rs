@@ -24,13 +24,19 @@ pub async fn handle_backend_request(be_pid: u32, frame: PluginMessageFrame) {
     let meta = match unpack_meta(&frame.payload) {
         Ok((meta, _body)) => meta,
         Err(e) => {
-            warn!("Backend [{be_pid}]: malformed salus:// request on '{}': {e}", frame.logical_channel);
+            warn!(
+                "Backend [{be_pid}]: malformed salus:// request on '{}': {e}",
+                frame.logical_channel
+            );
             return;
         }
     };
 
     let Some(id) = meta.get("id").filter(|id| id.is_number()).cloned() else {
-        warn!("Backend [{be_pid}]: salus:// request without numeric id on '{}'", frame.logical_channel);
+        warn!(
+            "Backend [{be_pid}]: salus:// request without numeric id on '{}'",
+            frame.logical_channel
+        );
         return;
     };
 
@@ -56,7 +62,10 @@ pub async fn handle_backend_request(be_pid: u32, frame: PluginMessageFrame) {
     )
     .await
     {
-        warn!("Backend [{be_pid}]: failed to send reply for '{}': {e}", frame.logical_channel);
+        warn!(
+            "Backend [{be_pid}]: failed to send reply for '{}': {e}",
+            frame.logical_channel
+        );
     }
 }
 
@@ -79,7 +88,9 @@ async fn config_request(be_pid: u32, set: Option<&Meta>) -> Result<serde_json::V
     })
     .await
     .map_err(|e| e.to_string())?;
-    result.map(|values| json!({ "values": values })).map_err(|e| e.to_string())
+    result
+        .map(|values| json!({ "values": values }))
+        .map_err(|e| e.to_string())
 }
 
 pub async fn send_frontend_attached(be_pid: u32, fe_pid: u32) {

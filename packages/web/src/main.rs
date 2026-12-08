@@ -5,7 +5,6 @@ mod workspace;
 use dioxus::prelude::*;
 use workspace::Workspace;
 
-
 fn main() {
     #[cfg(feature = "server")]
     api::run_server(App);
@@ -28,7 +27,11 @@ fn init_server_url() {
         .map(|s| s.to_string())
         .unwrap_or_default();
     let base = base.trim_matches('/');
-    let url = if base.is_empty() { origin } else { format!("{origin}/{base}") };
+    let url = if base.is_empty() {
+        origin
+    } else {
+        format!("{origin}/{base}")
+    };
     dioxus::fullstack::set_server_url(Box::leak(url.into_boxed_str()));
 }
 

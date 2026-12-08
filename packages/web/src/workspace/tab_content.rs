@@ -22,9 +22,8 @@ pub fn PluginFrame(component: SpawnedComponent, active: bool) -> Element {
     let plugin_id = component.plugin_id;
     let pid = component.frontend_process_id;
 
-    let plugin = use_resource(move || async move {
-        framework_web_api::get_plugin_from_id(plugin_id).await
-    });
+    let plugin =
+        use_resource(move || async move { framework_web_api::get_plugin_from_id(plugin_id).await });
 
     // The page needs to know which plugin and component an iframe shows (component messaging, discovery).
     use_hook({

@@ -3,7 +3,9 @@
 //! between components of one plugin without involving the server, and applies the theme.
 
 use api::framework_web_api;
-use api::message_frame::{pack_meta, parse_peer_channel, unpack_meta, PluginMessageFrame, PEER_PREFIX};
+use api::message_frame::{
+    pack_meta, parse_peer_channel, unpack_meta, PluginMessageFrame, PEER_PREFIX,
+};
 use api::models::{FileViewer, SpawnedComponent};
 use dioxus::logger::tracing;
 use dioxus::prelude::*;
@@ -44,7 +46,11 @@ thread_local! {
 
 fn new_page_id() -> String {
     use web_sys::js_sys::{Date, Math};
-    format!("{:x}{:x}", Date::now() as u64, (Math::random() * 1e15) as u64)
+    format!(
+        "{:x}{:x}",
+        Date::now() as u64,
+        (Math::random() * 1e15) as u64
+    )
 }
 
 /// Random id of this page load. It is sent with the websocket and with every request to open a plugin frontend,
@@ -61,13 +67,18 @@ pub fn set_theme_change_handler(handler: impl Fn(String) + 'static) {
     THEME_CHANGE_HANDLER.with(|slot| *slot.borrow_mut() = Some(Rc::new(handler)));
 }
 
-pub fn set_viewer_picker(picker: impl Fn(String, Vec<FileViewer>, oneshot::Sender<Option<FileViewer>>) + 'static) {
+pub fn set_viewer_picker(
+    picker: impl Fn(String, Vec<FileViewer>, oneshot::Sender<Option<FileViewer>>) + 'static,
+) {
     VIEWER_PICKER.with(|slot| *slot.borrow_mut() = Some(Rc::new(picker)));
 }
 
 /// Called when a plugin iframe is created, so the page knows which plugin and component it is.
 pub fn register_frontend(frontend_process_id: u32, plugin_id: u32, component: String) {
-    FRONTENDS.with(|map| map.borrow_mut().insert(frontend_process_id, (plugin_id, component)));
+    FRONTENDS.with(|map| {
+        map.borrow_mut()
+            .insert(frontend_process_id, (plugin_id, component))
+    });
 }
 
 /// How long a closed frontend is still accepted as the sender of a message.
@@ -89,8 +100,19 @@ pub fn unregister_frontend(frontend_process_id: u32) {
 /// The plugin a frontend belongs to, also shortly after it was closed.
 fn plugin_of_frontend(frontend_process_id: u32) -> Option<u32> {
     FRONTENDS
-        .with(|map| map.borrow().get(&frontend_process_id).map(|(plugin_id, _)| *plugin_id))
-        .or_else(|| CLOSING.with(|closing| closing.borrow().get(&frontend_process_id).map(|(plugin_id, _, _)| *plugin_id)))
+        .with(|map| {
+            map.borrow()
+                .get(&frontend_process_id)
+                .map(|(plugin_id, _)| *plugin_id)
+        })
+        .or_else(|| {
+            CLOSING.with(|closing| {
+                closing
+                    .borrow()
+                    .get(&frontend_process_id)
+                    .map(|(plugin_id, _, _)| *plugin_id)
+            })
+        })
 }
 
 /// Tells a plugin page that its tab is now shown or hidden (`"shown"` / `"hidden"`); the SDK turns it into
@@ -120,40 +142,56 @@ fn build_message_from_plugin_receiver(plugin_salus_stream: UnboundedSender<Plugi
         let frame: PluginMessageFrame = match serde_wasm_bindgen::from_value(data.clone()) {
             Ok(f) => f,
             Err(e) => {
-                error!("Failed to deserialize plugin message: {e:?}, raw data: {:?}", data);
+                error!(
+                    "Failed to deserialize plugin message: {e:?}, raw data: {:?}",
+                    data
+                );
                 return;
             }
         };
 
         // A frame may only come from the iframe of the frontend it claims to be from.
         if !event_comes_from_frontend(&event, frame.frontend_process_id) {
-            warn!("Dropping message claiming to be frontend {} from a different window", frame.frontend_process_id);
+            warn!(
+                "Dropping message claiming to be frontend {} from a different window",
+                frame.frontend_process_id
+            );
             return;
         }
 
         let _ = plugin_salus_stream.unbounded_send(frame);
     });
 
-    web_sys::window().unwrap().add_event_listener_with_callback(
-        "message", closure.as_ref().unchecked_ref()).unwrap();
+    web_sys::window()
+        .unwrap()
+        .add_event_listener_with_callback("message", closure.as_ref().unchecked_ref())
+        .unwrap();
     closure.forget();
 }
 
 fn plugin_iframe(frontend_process_id: u32) -> Option<HtmlIFrameElement> {
     let document = web_sys::window()?.document()?;
-    document.get_element_by_id(&frontend_process_id.to_string())?.dyn_into::<HtmlIFrameElement>().ok()
+    document
+        .get_element_by_id(&frontend_process_id.to_string())?
+        .dyn_into::<HtmlIFrameElement>()
+        .ok()
 }
 
 fn event_comes_from_frontend(event: &MessageEvent, frontend_process_id: u32) -> bool {
     let Some(source) = event.source() else {
         return false;
     };
-    if let Some(content_window) = plugin_iframe(frontend_process_id).and_then(|iframe| iframe.content_window()) {
+    if let Some(content_window) =
+        plugin_iframe(frontend_process_id).and_then(|iframe| iframe.content_window())
+    {
         return JsValue::from(content_window) == JsValue::from(source);
     }
     // The iframe is gone already: it may be a frontend that sent its last message while it was closed.
     CLOSING.with(|closing| {
-        closing.borrow().get(&frontend_process_id).is_some_and(|(_, window, _)| JsValue::from(window.clone()) == JsValue::from(source))
+        closing
+            .borrow()
+            .get(&frontend_process_id)
+            .is_some_and(|(_, window, _)| JsValue::from(window.clone()) == JsValue::from(source))
     })
 }
 
@@ -182,7 +220,10 @@ fn route_between_components(frame: PluginMessageFrame) -> Option<PluginMessageFr
     };
     let name = name.to_string();
 
-    let same_plugin = match (plugin_of_frontend(sender), FRONTENDS.with(|map| map.borrow().get(&target).map(|(plugin_id, _)| *plugin_id))) {
+    let same_plugin = match (
+        plugin_of_frontend(sender),
+        FRONTENDS.with(|map| map.borrow().get(&target).map(|(plugin_id, _)| *plugin_id)),
+    ) {
         (Some(a), Some(b)) => a == b && sender != target,
         _ => false,
     };
@@ -209,7 +250,8 @@ async fn sleep(ms: i32) {
         }
     });
     if let Some(window) = web_sys::window() {
-        let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(callback.unchecked_ref(), ms);
+        let _ = window
+            .set_timeout_with_callback_and_timeout_and_arguments_0(callback.unchecked_ref(), ms);
         let _ = rx.await;
     }
 }
@@ -310,7 +352,10 @@ async fn handle_control_request(frame: PluginMessageFrame) {
         return;
     };
 
-    let topic = frame.logical_channel.strip_prefix(SALUS_PREFIX).unwrap_or_default();
+    let topic = frame
+        .logical_channel
+        .strip_prefix(SALUS_PREFIX)
+        .unwrap_or_default();
     let result = match topic {
         "dependency/open" => open_component(requester, &meta, true).await,
         "component/open" => open_component(requester, &meta, false).await,
@@ -346,7 +391,10 @@ fn present(spawned: SpawnedComponent) -> Result<Map<String, Value>, String> {
     opener(spawned.clone());
 
     let mut fields = Map::new();
-    fields.insert("frontend_id".to_string(), json!(spawned.frontend_process_id));
+    fields.insert(
+        "frontend_id".to_string(),
+        json!(spawned.frontend_process_id),
+    );
     fields.insert("plugin_id".to_string(), json!(spawned.plugin_id));
     fields.insert("component".to_string(), json!(spawned.component_name));
     fields.insert("reused".to_string(), json!(spawned.reused));
@@ -355,9 +403,17 @@ fn present(spawned: SpawnedComponent) -> Result<Map<String, Value>, String> {
 
 /// `salus://dependency/open {plugin, component?, params?, reuse?}` and
 /// `salus://component/open {component, params?, reuse?}`.
-async fn open_component(requester: u32, meta: &Map<String, Value>, dependency: bool) -> Result<Map<String, Value>, String> {
+async fn open_component(
+    requester: u32,
+    meta: &Map<String, Value>,
+    dependency: bool,
+) -> Result<Map<String, Value>, String> {
     let text = |key: &str| meta.get(key).and_then(Value::as_str).map(str::to_string);
-    let plugin = if dependency { Some(text("plugin").ok_or("missing 'plugin'")?) } else { None };
+    let plugin = if dependency {
+        Some(text("plugin").ok_or("missing 'plugin'")?)
+    } else {
+        None
+    };
     let component = text("component");
     if !dependency && component.is_none() {
         return Err("missing 'component'".to_string());
@@ -368,26 +424,44 @@ async fn open_component(requester: u32, meta: &Map<String, Value>, dependency: b
     };
     let reuse = meta.get("reuse").and_then(Value::as_bool).unwrap_or(false);
 
-    let spawned = framework_web_api::open_frontend_component(requester, plugin, component, params, reuse, Some(page_id()))
-        .await
-        .map_err(|e| e.to_string())?;
+    let spawned = framework_web_api::open_frontend_component(
+        requester,
+        plugin,
+        component,
+        params,
+        reuse,
+        Some(page_id()),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     present(spawned)
 }
 
 /// `salus://component/list {component?}`: the other components of the requester's plugin that are open.
 fn list_components(requester: u32, meta: &Map<String, Value>) -> Map<String, Value> {
-    let wanted = meta.get("component").and_then(Value::as_str).map(str::to_string);
+    let wanted = meta
+        .get("component")
+        .and_then(Value::as_str)
+        .map(str::to_string);
     let components: Vec<Value> = FRONTENDS.with(|map| {
         let map = map.borrow();
         let Some((plugin_id, _)) = map.get(&requester) else {
             return Vec::new();
         };
-        let mut found: Vec<(u32, String)> = map.iter()
-            .filter(|(id, (plugin, component))| **id != requester && plugin == plugin_id && wanted.as_ref().is_none_or(|w| w == component))
+        let mut found: Vec<(u32, String)> = map
+            .iter()
+            .filter(|(id, (plugin, component))| {
+                **id != requester
+                    && plugin == plugin_id
+                    && wanted.as_ref().is_none_or(|w| w == component)
+            })
             .map(|(id, (_, component))| (*id, component.clone()))
             .collect();
         found.sort();
-        found.into_iter().map(|(id, component)| json!({ "frontend_id": id, "component": component })).collect()
+        found
+            .into_iter()
+            .map(|(id, component)| json!({ "frontend_id": id, "component": component }))
+            .collect()
     });
 
     let mut fields = Map::new();
@@ -397,37 +471,60 @@ fn list_components(requester: u32, meta: &Map<String, Value>) -> Map<String, Val
 
 /// `salus://file/open {file}`: opens the file in a viewer; asks the user if there are several.
 async fn open_file(meta: &Map<String, Value>) -> Result<Map<String, Value>, String> {
-    let file = meta.get("file").and_then(Value::as_str).ok_or("missing 'file'")?.to_string();
-    let extension = file.rsplit_once('.').map(|(_, ext)| ext.to_lowercase()).unwrap_or_default();
+    let file = meta
+        .get("file")
+        .and_then(Value::as_str)
+        .ok_or("missing 'file'")?
+        .to_string();
+    let extension = file
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_lowercase())
+        .unwrap_or_default();
 
-    let mut viewers = framework_web_api::get_file_viewers(extension.clone()).await.map_err(|e| e.to_string())?;
+    let mut viewers = framework_web_api::get_file_viewers(extension.clone())
+        .await
+        .map_err(|e| e.to_string())?;
     let viewer = match viewers.len() {
         0 => return Err(format!("no viewer is installed for '.{extension}' files")),
         1 => viewers.remove(0),
         _ => {
-            let picker = VIEWER_PICKER.with(|slot| slot.borrow().clone()).ok_or("the workspace cannot ask which viewer to use")?;
+            let picker = VIEWER_PICKER
+                .with(|slot| slot.borrow().clone())
+                .ok_or("the workspace cannot ask which viewer to use")?;
             let (reply, choice) = oneshot::channel();
             picker(file.clone(), viewers, reply);
             choice.await.ok().flatten().ok_or("cancelled")?
         }
     };
 
-    let spawned = framework_web_api::open_file_viewer(viewer.plugin_id, viewer.component_name, file, Some(page_id()))
-        .await
-        .map_err(|e| e.to_string())?;
+    let spawned = framework_web_api::open_file_viewer(
+        viewer.plugin_id,
+        viewer.component_name,
+        file,
+        Some(page_id()),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     present(spawned)
 }
 
 // === Theme
 fn apply_theme_to_frame(frontend_process_id: u32, theme: &str) {
-    let Some(frame_document) = plugin_iframe(frontend_process_id).and_then(|iframe| iframe.content_document()) else {
+    let Some(frame_document) =
+        plugin_iframe(frontend_process_id).and_then(|iframe| iframe.content_document())
+    else {
         return;
     };
     if let Some(root) = frame_document.document_element() {
         let _ = root.set_attribute("data-theme", theme);
     }
-    if frame_document.get_element_by_id("salus-theme-link").is_none() {
-        if let (Ok(link), Some(head)) = (frame_document.create_element("link"), frame_document.head()) {
+    if frame_document
+        .get_element_by_id("salus-theme-link")
+        .is_none()
+    {
+        if let (Ok(link), Some(head)) =
+            (frame_document.create_element("link"), frame_document.head())
+        {
             link.set_id("salus-theme-link");
             let _ = link.set_attribute("rel", "stylesheet");
             let _ = link.set_attribute("href", &crate::workspace::THEME_CSS.to_string());
@@ -438,7 +535,9 @@ fn apply_theme_to_frame(frontend_process_id: u32, theme: &str) {
 
 /// Injects the theme stylesheet into one plugin page and sets its theme (when it has loaded).
 pub fn apply_theme(frontend_process_id: u32, theme: &str) {
-    if let Some(window) = plugin_iframe(frontend_process_id).and_then(|iframe| iframe.content_window()) {
+    if let Some(window) =
+        plugin_iframe(frontend_process_id).and_then(|iframe| iframe.content_window())
+    {
         FRAME_WINDOWS.with(|map| map.borrow_mut().insert(frontend_process_id, window));
     }
     apply_theme_to_frame(frontend_process_id, theme);
@@ -455,6 +554,14 @@ pub fn apply_theme_to_all_frames(theme: &str) {
 /// Absolute `ws(s)://` URL of a path of this application, including the base path prefix.
 fn ws_url(path: &str) -> String {
     let location = web_sys::window().unwrap().location();
-    let scheme = if location.protocol().unwrap_or_default() == "https:" { "wss" } else { "ws" };
-    format!("{scheme}://{}{}", location.host().unwrap_or_default(), api::base_url::with_base(path))
+    let scheme = if location.protocol().unwrap_or_default() == "https:" {
+        "wss"
+    } else {
+        "ws"
+    };
+    format!(
+        "{scheme}://{}{}",
+        location.host().unwrap_or_default(),
+        api::base_url::with_base(path)
+    )
 }

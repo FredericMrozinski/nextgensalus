@@ -10,7 +10,11 @@ pub fn base_path() -> String {
     match dioxus::cli_config::base_path() {
         Some(base) => {
             let base = base.trim_matches('/');
-            if base.is_empty() { String::new() } else { format!("/{base}") }
+            if base.is_empty() {
+                String::new()
+            } else {
+                format!("/{base}")
+            }
         }
         None => String::new(),
     }

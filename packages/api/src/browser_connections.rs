@@ -36,7 +36,11 @@ fn live_pages() -> &'static Mutex<HashMap<String, usize>> {
 }
 
 fn page_connected(page_id: &str) {
-    *live_pages().lock().unwrap().entry(page_id.to_string()).or_insert(0) += 1;
+    *live_pages()
+        .lock()
+        .unwrap()
+        .entry(page_id.to_string())
+        .or_insert(0) += 1;
 }
 
 /// Records that a connection of the page ended; true if the page has no connection left.
@@ -71,7 +75,10 @@ fn register(user_id: u32) -> (u64, UnboundedReceiver<Vec<u8>>) {
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
     let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
     let (tx, rx) = unbounded_channel();
-    connections().lock().unwrap().insert(id, BrowserConnection { user_id, tx });
+    connections()
+        .lock()
+        .unwrap()
+        .insert(id, BrowserConnection { user_id, tx });
     (id, rx)
 }
 
@@ -108,19 +115,28 @@ pub fn broadcast_theme(theme: &str) {
 /// frontend's owner.
 pub fn deliver_to_frontend(frame: &PluginMessageFrame) -> bool {
     let Some(owner) = plugin_process_manager::get_frontend_owner(frame.frontend_process_id) else {
-        warn!("Dropping frame for unknown frontend {}", frame.frontend_process_id);
+        warn!(
+            "Dropping frame for unknown frontend {}",
+            frame.frontend_process_id
+        );
         return false;
     };
     let bytes = match frame.encode() {
         Ok(bytes) => bytes,
         Err(e) => {
-            warn!("Dropping frame for frontend {}: {e}", frame.frontend_process_id);
+            warn!(
+                "Dropping frame for frontend {}: {e}",
+                frame.frontend_process_id
+            );
             return false;
         }
     };
     let delivered = deliver_bytes(owner.user_id, bytes);
     if !delivered {
-        debug!("No open browser page for frontend {}; frame dropped", frame.frontend_process_id);
+        debug!(
+            "No open browser page for frontend {}; frame dropped",
+            frame.frontend_process_id
+        );
     }
     delivered
 }
@@ -132,7 +148,9 @@ fn route_peer_message(frame: PluginMessageFrame) -> Result<(), String> {
     let (target, name) = parse_peer_channel(&frame.logical_channel)
         .ok_or_else(|| format!("malformed peer channel '{}'", frame.logical_channel))?;
     if !plugin_process_manager::are_related_frontends(sender, target) {
-        return Err(format!("frontend {sender} may not message frontend {target}"));
+        return Err(format!(
+            "frontend {sender} may not message frontend {target}"
+        ));
     }
 
     let delivered = PluginMessageFrame {
@@ -157,7 +175,10 @@ async fn handle_browser_frame(user_id: u32, bytes: &[u8]) {
     match plugin_process_manager::get_frontend_owner(frame.frontend_process_id) {
         Some(owner) if owner.user_id == user_id => {}
         _ => {
-            warn!("Dropping frame from browser for foreign or unknown frontend {}", frame.frontend_process_id);
+            warn!(
+                "Dropping frame from browser for foreign or unknown frontend {}",
+                frame.frontend_process_id
+            );
             return;
         }
     }
@@ -168,7 +189,10 @@ async fn handle_browser_frame(user_id: u32, bytes: &[u8]) {
         }
     } else if frame.logical_channel.starts_with("salus://") {
         // Control requests are answered by the page's relay; they never reach the backend.
-        warn!("Dropping salus:// frame that reached the server: '{}'", frame.logical_channel);
+        warn!(
+            "Dropping salus:// frame that reached the server: '{}'",
+            frame.logical_channel
+        );
     } else if let Err(e) = plugin_message_router::forward_message_to_backend(frame).await {
         warn!("Could not forward frame to backend: {e}");
     }
@@ -180,7 +204,11 @@ pub struct PageQuery {
     page: Option<String>,
 }
 
-pub async fn plugin_stream(jar: CookieJar, Query(query): Query<PageQuery>, ws: WebSocketUpgrade) -> Response {
+pub async fn plugin_stream(
+    jar: CookieJar,
+    Query(query): Query<PageQuery>,
+    ws: WebSocketUpgrade,
+) -> Response {
     let Some(user_id) = session_manager::user_id_from_jar(&jar) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
@@ -255,7 +283,10 @@ mod tests {
 
     #[test]
     fn peer_channels_parse() {
-        assert_eq!(parse_peer_channel("peer://30001/view"), Some((30001, "view")));
+        assert_eq!(
+            parse_peer_channel("peer://30001/view"),
+            Some((30001, "view"))
+        );
         assert_eq!(parse_peer_channel("peer://30001/a/b"), Some((30001, "a/b")));
         assert_eq!(parse_peer_channel("peer://30001/"), None);
         assert_eq!(parse_peer_channel("peer://abc/view"), None);
@@ -277,7 +308,10 @@ mod tests {
             payload: vec![1],
         };
         assert!(deliver_to_frontend(&frame));
-        assert_eq!(PluginMessageFrame::decode(&mine_rx.try_recv().unwrap()).unwrap(), frame);
+        assert_eq!(
+            PluginMessageFrame::decode(&mine_rx.try_recv().unwrap()).unwrap(),
+            frame
+        );
         assert!(other_rx.try_recv().is_err());
 
         unregister(mine);
@@ -309,7 +343,12 @@ mod tests {
 
         // child -> parent
         route_peer_message(frame(991_102, "peer://991101/view")).unwrap();
-        assert_eq!(PluginMessageFrame::decode(&rx.try_recv().unwrap()).unwrap().frontend_process_id, 991_101);
+        assert_eq!(
+            PluginMessageFrame::decode(&rx.try_recv().unwrap())
+                .unwrap()
+                .frontend_process_id,
+            991_101
+        );
 
         // unrelated frontends and malformed channels are refused
         assert!(route_peer_message(frame(991_103, "peer://991101/view")).is_err());

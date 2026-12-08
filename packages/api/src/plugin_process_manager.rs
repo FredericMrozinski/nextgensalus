@@ -1,20 +1,20 @@
+use crate::models::{BackendLifetime, FrontendComponent, Plugin, SpawnedComponent, User};
+use crate::plugin_backend_executor::{self, BackendPluginSocketHandle};
+use crate::plugin_library;
+use crate::plugin_message_router::{self, Stream};
+use dioxus::prelude::debug;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
-use std::sync::atomic::{AtomicU32, Ordering};
-use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncRead, AsyncWrite, ReadHalf, WriteHalf};
-use crate::models::{FrontendComponent, Plugin, SpawnedComponent, User, BackendLifetime};
-use crate::plugin_library;
-use crate::plugin_backend_executor::{self, BackendPluginSocketHandle};
 use std::process;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use dioxus::prelude::debug;
-use tokio::task::JoinHandle;
+use tokio::io::{AsyncRead, AsyncWrite, ReadHalf, WriteHalf};
 use tokio::net::UnixListener;
-use crate::plugin_message_router::{self, Stream};
+use tokio::task::JoinHandle;
 
 pub struct PluginFrontendProcess {
     pub plugin_id: u32,
@@ -51,7 +51,8 @@ fn get_next_backend_pid() -> u32 {
 }
 
 fn frontend_processes() -> &'static Mutex<HashMap<u32, PluginFrontendProcess>> {
-    static FRONTEND_PROCESSES: OnceLock<Mutex<HashMap<u32, PluginFrontendProcess>>> = OnceLock::new();
+    static FRONTEND_PROCESSES: OnceLock<Mutex<HashMap<u32, PluginFrontendProcess>>> =
+        OnceLock::new();
     FRONTEND_PROCESSES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -85,23 +86,41 @@ fn choose_backend(
     if parent_backend.is_some() {
         return parent_backend;
     }
-    let same_plugin = running.iter().filter(|backend| backend.plugin_id == plugin_id);
+    let same_plugin = running
+        .iter()
+        .filter(|backend| backend.plugin_id == plugin_id);
     match lifetime {
         BackendLifetime::Panel => None,
-        BackendLifetime::Session(_) => same_plugin.filter(|backend| backend.owner_user_id == user_id).map(|backend| backend.id).min(),
+        BackendLifetime::Session(_) => same_plugin
+            .filter(|backend| backend.owner_user_id == user_id)
+            .map(|backend| backend.id)
+            .min(),
         BackendLifetime::System(_) => same_plugin.map(|backend| backend.id).min(),
     }
 }
 
-fn spawn_backend_plugin_process(plugin_id: u32, plugin: &Plugin, user: &User) -> Result<u32, String> {
-    debug!("Attempting to spawn plugin backend-process for plugin {}.", plugin_id);
+fn spawn_backend_plugin_process(
+    plugin_id: u32,
+    plugin: &Plugin,
+    user: &User,
+) -> Result<u32, String> {
+    debug!(
+        "Attempting to spawn plugin backend-process for plugin {}.",
+        plugin_id
+    );
 
     let be_pid = get_next_backend_pid();
 
-    let (child_process, socket_handle) = plugin_backend_executor::execute_plugin_backend_process(plugin, be_pid)
-        .map_err(|e| format!("could not start the backend of plugin '{}': {e}", plugin.identifier()))?;
+    let (child_process, socket_handle) =
+        plugin_backend_executor::execute_plugin_backend_process(plugin, be_pid).map_err(|e| {
+            format!(
+                "could not start the backend of plugin '{}': {e}",
+                plugin.identifier()
+            )
+        })?;
 
-    let socket_join_handle = plugin_message_router::establish_backend_streams(be_pid, socket_handle);
+    let socket_join_handle =
+        plugin_message_router::establish_backend_streams(be_pid, socket_handle);
 
     let plugin_backend_process = PluginBackendProcess {
         plugin_id,
@@ -109,12 +128,18 @@ fn spawn_backend_plugin_process(plugin_id: u32, plugin: &Plugin, user: &User) ->
         backend_lifetime: plugin.manifest.backend_specs.lifetime.clone(),
         owner: user.clone(),
         process: child_process,
-        socket_join_handle
+        socket_join_handle,
     };
 
-    backend_processes().lock().unwrap().insert(be_pid, plugin_backend_process);
+    backend_processes()
+        .lock()
+        .unwrap()
+        .insert(be_pid, plugin_backend_process);
 
-    debug!("Backend plugin process {} spawned for plugin {}.", be_pid, plugin_id);
+    debug!(
+        "Backend plugin process {} spawned for plugin {}.",
+        be_pid, plugin_id
+    );
 
     Ok(be_pid)
 }
@@ -122,7 +147,13 @@ fn spawn_backend_plugin_process(plugin_id: u32, plugin: &Plugin, user: &User) ->
 /// Frontend ids are sent by browsers; keep them harmless.
 fn validate_page_id(page_id: &Option<String>) -> Result<(), String> {
     match page_id {
-        Some(id) if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') => {
+        Some(id)
+            if id.is_empty()
+                || id.len() > 64
+                || !id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') =>
+        {
             Err("invalid page id".to_string())
         }
         _ => Ok(()),
@@ -136,7 +167,10 @@ fn spawn_frontend(
     parent_process_id: Option<u32>,
     page_id: Option<String>,
 ) -> Result<u32, String> {
-    debug!("Attempting to spawn plugin frontend-process for plugin {} component {}.", plugin_id, component_name);
+    debug!(
+        "Attempting to spawn plugin frontend-process for plugin {} component {}.",
+        plugin_id, component_name
+    );
 
     let plugin = plugin_library::get_plugin_from_id(&plugin_id).ok_or("unknown plugin")?;
 
@@ -146,15 +180,31 @@ fn spawn_frontend(
     let _guard = SPAWN_LOCK.lock().unwrap();
 
     let parent_backend = parent_process_id.and_then(|parent| {
-        frontend_processes().lock().unwrap().get(&parent)
+        frontend_processes()
+            .lock()
+            .unwrap()
+            .get(&parent)
             .filter(|frontend| frontend.plugin_id == plugin_id)
             .map(|frontend| frontend.backend_process_id)
     });
-    let running: Vec<BackendCandidate> = backend_processes().lock().unwrap().values()
-        .map(|backend| BackendCandidate { id: backend.process_id, plugin_id: backend.plugin_id, owner_user_id: backend.owner.user_id })
+    let running: Vec<BackendCandidate> = backend_processes()
+        .lock()
+        .unwrap()
+        .values()
+        .map(|backend| BackendCandidate {
+            id: backend.process_id,
+            plugin_id: backend.plugin_id,
+            owner_user_id: backend.owner.user_id,
+        })
         .collect();
 
-    let backend_pid = match choose_backend(plugin_id, &plugin.manifest.backend_specs.lifetime, user.user_id, parent_backend, &running) {
+    let backend_pid = match choose_backend(
+        plugin_id,
+        &plugin.manifest.backend_specs.lifetime,
+        user.user_id,
+        parent_backend,
+        &running,
+    ) {
         Some(backend_pid) => backend_pid,
         None => spawn_backend_plugin_process(plugin_id, &plugin, user)?,
     };
@@ -171,11 +221,17 @@ fn spawn_frontend(
         page_id,
     };
 
-    frontend_processes().lock().unwrap().insert(fe_pid, frontend_process);
+    frontend_processes()
+        .lock()
+        .unwrap()
+        .insert(fe_pid, frontend_process);
 
     plugin_message_router::notify_frontend_attached(backend_pid, fe_pid);
 
-    debug!("Frontend plugin process {} spawned for plugin {}.", fe_pid, plugin_id);
+    debug!(
+        "Frontend plugin process {} spawned for plugin {}.",
+        fe_pid, plugin_id
+    );
 
     Ok(fe_pid)
 }
@@ -194,11 +250,18 @@ pub async fn close_frontend(fe_pid: u32) {
         return;
     };
     let backend_pid = frontend.backend_process_id;
-    debug!("Frontend plugin process {} (component {}) closed.", fe_pid, frontend.component_name);
+    debug!(
+        "Frontend plugin process {} (component {}) closed.",
+        fe_pid, frontend.component_name
+    );
 
-    plugin_message_router::notify_frontend_detached(backend_pid, fe_pid, &frontend.component_name).await;
+    plugin_message_router::notify_frontend_detached(backend_pid, fe_pid, &frontend.component_name)
+        .await;
 
-    let ends_with_last_frontend = backend_processes().lock().unwrap().get(&backend_pid)
+    let ends_with_last_frontend = backend_processes()
+        .lock()
+        .unwrap()
+        .get(&backend_pid)
         .is_some_and(|backend| matches!(backend.backend_lifetime, BackendLifetime::Panel));
     if ends_with_last_frontend && get_frontends_for_backend(backend_pid).is_empty() {
         terminate_backend(backend_pid).await;
@@ -219,7 +282,10 @@ pub async fn close_frontend_of_user(fe_pid: u32, user: &User) -> Result<(), Stri
 
 /// Closes every frontend a browser page opened; called when the page's connection ends.
 pub async fn close_page_frontends(page_id: &str) {
-    let ids: Vec<u32> = frontend_processes().lock().unwrap().values()
+    let ids: Vec<u32> = frontend_processes()
+        .lock()
+        .unwrap()
+        .values()
         .filter(|frontend| frontend.page_id.as_deref() == Some(page_id))
         .map(|frontend| frontend.process_id)
         .collect();
@@ -244,7 +310,9 @@ async fn terminate_backend(be_pid: u32) {
         loop {
             match backend.process.try_wait() {
                 Ok(Some(_)) => break,
-                Ok(None) if Instant::now() < deadline => tokio::time::sleep(Duration::from_millis(50)).await,
+                Ok(None) if Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_millis(50)).await
+                }
                 _ => {
                     let _ = backend.process.kill();
                     let _ = backend.process.wait();
@@ -267,7 +335,9 @@ fn validate_params(params: &Option<String>) -> Result<(), String> {
     if text.len() > MAX_PARAMS_LEN {
         return Err(format!("params are larger than {MAX_PARAMS_LEN} bytes"));
     }
-    serde_json::from_str::<serde_json::Value>(text).map(|_| ()).map_err(|e| format!("params are not valid JSON: {e}"))
+    serde_json::from_str::<serde_json::Value>(text)
+        .map(|_| ())
+        .map_err(|e| format!("params are not valid JSON: {e}"))
 }
 
 /// Finds or spawns the frontend process for a component and describes it. With `reuse`, an
@@ -286,8 +356,15 @@ fn open_component_process(
     validate_page_id(&page_id)?;
 
     let existing = if reuse {
-        frontend_processes().lock().unwrap().values()
-            .filter(|fe| fe.plugin_id == plugin_id && fe.component_name == component.name && fe.owner.user_id == user.user_id)
+        frontend_processes()
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|fe| {
+                fe.plugin_id == plugin_id
+                    && fe.component_name == component.name
+                    && fe.owner.user_id == user.user_id
+            })
             .map(|fe| (fe.process_id, fe.parent_process_id))
             .min_by_key(|(fe_pid, _)| *fe_pid)
     } else {
@@ -295,14 +372,21 @@ fn open_component_process(
     };
     let (frontend_process_id, parent_frontend_process_id, reused) = match existing {
         Some((fe_pid, existing_parent)) => (fe_pid, existing_parent, true),
-        None => (spawn_frontend(plugin_id, &component.name, user, parent, page_id)?, parent, false),
+        None => (
+            spawn_frontend(plugin_id, &component.name, user, parent, page_id)?,
+            parent,
+            false,
+        ),
     };
 
     Ok(SpawnedComponent {
         plugin_id,
         plugin_name: plugin.manifest.description.name.clone(),
         component_name: component.name.clone(),
-        title: component.title.clone().unwrap_or_else(|| plugin.manifest.description.name.clone()),
+        title: component
+            .title
+            .clone()
+            .unwrap_or_else(|| plugin.manifest.description.name.clone()),
         target_panel: component.target_panel,
         frontend_process_id,
         parent_frontend_process_id,
@@ -312,10 +396,19 @@ fn open_component_process(
 }
 
 /// Opens a plugin from the plugin picker: its entry component, without a parent.
-pub fn open_plugin_entry(plugin_id: u32, user: &User, page_id: Option<String>) -> Result<SpawnedComponent, String> {
+pub fn open_plugin_entry(
+    plugin_id: u32,
+    user: &User,
+    page_id: Option<String>,
+) -> Result<SpawnedComponent, String> {
     let plugin = plugin_library::get_plugin_from_id(&plugin_id).ok_or("unknown plugin")?;
-    let component = plugin.entry_component().ok_or("the plugin has no entry component")?.clone();
-    open_component_process(plugin_id, &plugin, &component, None, None, false, user, page_id)
+    let component = plugin
+        .entry_component()
+        .ok_or("the plugin has no entry component")?
+        .clone();
+    open_component_process(
+        plugin_id, &plugin, &component, None, None, false, user, page_id,
+    )
 }
 
 /// What a frontend asks to open.
@@ -324,7 +417,10 @@ pub enum ComponentTarget {
     Own { component: String },
     /// A component of a plugin the requester's manifest lists under `[dependencies]`; without a
     /// component name that plugin's entry component.
-    Dependency { plugin: String, component: Option<String> },
+    Dependency {
+        plugin: String,
+        component: Option<String>,
+    },
 }
 
 /// Opens a component on behalf of `requester_fe_pid`, which becomes its parent.
@@ -339,11 +435,24 @@ pub fn open_component(
     let (requester_plugin_id, requester_plugin) = requester_plugin(requester_fe_pid, user)?;
 
     let (plugin_id, plugin, component_name) = match target {
-        ComponentTarget::Own { component } => (requester_plugin_id, requester_plugin, Some(component)),
-        ComponentTarget::Dependency { plugin: identifier, component } => {
-            if !requester_plugin.manifest.dependencies.iter().any(|declared| *declared == identifier) {
+        ComponentTarget::Own { component } => {
+            (requester_plugin_id, requester_plugin, Some(component))
+        }
+        ComponentTarget::Dependency {
+            plugin: identifier,
+            component,
+        } => {
+            if !requester_plugin
+                .manifest
+                .dependencies
+                .iter()
+                .any(|declared| *declared == identifier)
+            {
                 return Err(format!(
-                    "plugin '{}' does not declare '{}' under [dependencies]", requester_plugin.identifier(), identifier));
+                    "plugin '{}' does not declare '{}' under [dependencies]",
+                    requester_plugin.identifier(),
+                    identifier
+                ));
             }
             let (id, plugin) = plugin_library::get_plugin_by_identifier(&identifier)
                 .ok_or_else(|| format!("dependency '{}' is not installed", identifier))?;
@@ -357,34 +466,76 @@ pub fn open_component(
             "plugin '{}' has several components and no entry component; name the component to open", plugin.identifier()))?,
     }.clone();
 
-    open_component_process(plugin_id, &plugin, &component, params, Some(requester_fe_pid), reuse, user, page_id)
+    open_component_process(
+        plugin_id,
+        &plugin,
+        &component,
+        params,
+        Some(requester_fe_pid),
+        reuse,
+        user,
+        page_id,
+    )
 }
 
 /// Opens a file viewer component for a file; the viewer receives `{"file": <path>}` as params.
-pub fn open_file_viewer(plugin_id: u32, component_name: &str, file: &str, user: &User, page_id: Option<String>) -> Result<SpawnedComponent, String> {
+pub fn open_file_viewer(
+    plugin_id: u32,
+    component_name: &str,
+    file: &str,
+    user: &User,
+    page_id: Option<String>,
+) -> Result<SpawnedComponent, String> {
     let plugin = plugin_library::get_plugin_from_id(&plugin_id).ok_or("unknown plugin")?;
-    let component = plugin.component(component_name)
-        .ok_or_else(|| format!("plugin '{}' has no component '{}'", plugin.identifier(), component_name))?.clone();
-    let extension = file.rsplit_once('.').map(|(_, ext)| ext.to_lowercase()).unwrap_or_default();
+    let component = plugin
+        .component(component_name)
+        .ok_or_else(|| {
+            format!(
+                "plugin '{}' has no component '{}'",
+                plugin.identifier(),
+                component_name
+            )
+        })?
+        .clone();
+    let extension = file
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_lowercase())
+        .unwrap_or_default();
     if !component.file_viewer_for.contains(&extension) {
-        return Err(format!("component '{}' is not a viewer for '.{}' files", component_name, extension));
+        return Err(format!(
+            "component '{}' is not a viewer for '.{}' files",
+            component_name, extension
+        ));
     }
     let params = serde_json::json!({ "file": file }).to_string();
-    open_component_process(plugin_id, &plugin, &component, Some(params), None, false, user, page_id)
+    open_component_process(
+        plugin_id,
+        &plugin,
+        &component,
+        Some(params),
+        None,
+        false,
+        user,
+        page_id,
+    )
 }
 
 /// The component opened when none is named: the entry component, or the only component.
 fn default_component(plugin: &Plugin) -> Option<&FrontendComponent> {
-    plugin.entry_component().or_else(|| match plugin.manifest.frontend_components.as_slice() {
-        [only] => Some(only),
-        _ => None,
-    })
+    plugin
+        .entry_component()
+        .or_else(|| match plugin.manifest.frontend_components.as_slice() {
+            [only] => Some(only),
+            _ => None,
+        })
 }
 
 fn requester_plugin(requester_fe_pid: u32, user: &User) -> Result<(u32, Plugin), String> {
     let plugin_id = {
         let frontends = frontend_processes().lock().unwrap();
-        let requester = frontends.get(&requester_fe_pid).ok_or("unknown frontend process")?;
+        let requester = frontends
+            .get(&requester_fe_pid)
+            .ok_or("unknown frontend process")?;
         if requester.owner.user_id != user.user_id {
             return Err("frontend process belongs to another user".to_string());
         }
@@ -398,7 +549,11 @@ fn requester_plugin(requester_fe_pid: u32, user: &User) -> Result<(u32, Plugin),
 /// exchange `peer://` messages.
 pub fn are_related_frontends(a: u32, b: u32) -> bool {
     let frontends = frontend_processes().lock().unwrap();
-    let parent_of = |fe: u32| frontends.get(&fe).and_then(|process| process.parent_process_id);
+    let parent_of = |fe: u32| {
+        frontends
+            .get(&fe)
+            .and_then(|process| process.parent_process_id)
+    };
     a != b && (parent_of(a) == Some(b) || parent_of(b) == Some(a))
 }
 
@@ -411,15 +566,27 @@ pub fn get_be_pid_for_fe_pid(fe_pid: u32) -> Option<u32> {
 }
 
 pub fn get_plugin_id_for_fe_pid(fe_pid: u32) -> Option<u32> {
-    frontend_processes().lock().unwrap().get(&fe_pid).map(|fe| fe.plugin_id)
+    frontend_processes()
+        .lock()
+        .unwrap()
+        .get(&fe_pid)
+        .map(|fe| fe.plugin_id)
 }
 
 pub fn get_plugin_id_for_be_pid(be_pid: u32) -> Option<u32> {
-    backend_processes().lock().unwrap().get(&be_pid).map(|be| be.plugin_id)
+    backend_processes()
+        .lock()
+        .unwrap()
+        .get(&be_pid)
+        .map(|be| be.plugin_id)
 }
 
 pub fn get_frontend_owner(fe_pid: u32) -> Option<User> {
-    frontend_processes().lock().unwrap().get(&fe_pid).map(|fe| fe.owner.clone())
+    frontend_processes()
+        .lock()
+        .unwrap()
+        .get(&fe_pid)
+        .map(|fe| fe.owner.clone())
 }
 
 pub fn get_frontends_for_backend(be_pid: u32) -> Vec<u32> {
@@ -433,25 +600,54 @@ pub fn get_frontends_for_backend(be_pid: u32) -> Vec<u32> {
 }
 
 pub fn get_frontend_component(fe_pid: u32) -> Option<String> {
-    frontend_processes().lock().unwrap().get(&fe_pid).map(|fe| fe.component_name.clone())
+    frontend_processes()
+        .lock()
+        .unwrap()
+        .get(&fe_pid)
+        .map(|fe| fe.component_name.clone())
 }
 
 #[cfg(test)]
-pub fn insert_test_frontend(fe_pid: u32, plugin_id: u32, backend_pid: u32, owner_user_id: u32, parent: Option<u32>) {
-    insert_test_frontend_component(fe_pid, plugin_id, "main", backend_pid, owner_user_id, parent);
-}
-
-#[cfg(test)]
-pub fn insert_test_frontend_component(fe_pid: u32, plugin_id: u32, component: &str, backend_pid: u32, owner_user_id: u32, parent: Option<u32>) {
-    frontend_processes().lock().unwrap().insert(fe_pid, PluginFrontendProcess {
+pub fn insert_test_frontend(
+    fe_pid: u32,
+    plugin_id: u32,
+    backend_pid: u32,
+    owner_user_id: u32,
+    parent: Option<u32>,
+) {
+    insert_test_frontend_component(
+        fe_pid,
         plugin_id,
-        component_name: component.to_string(),
-        process_id: fe_pid,
-        backend_process_id: backend_pid,
-        owner: User { user_id: owner_user_id },
-        parent_process_id: parent,
-        page_id: None,
-    });
+        "main",
+        backend_pid,
+        owner_user_id,
+        parent,
+    );
+}
+
+#[cfg(test)]
+pub fn insert_test_frontend_component(
+    fe_pid: u32,
+    plugin_id: u32,
+    component: &str,
+    backend_pid: u32,
+    owner_user_id: u32,
+    parent: Option<u32>,
+) {
+    frontend_processes().lock().unwrap().insert(
+        fe_pid,
+        PluginFrontendProcess {
+            plugin_id,
+            component_name: component.to_string(),
+            process_id: fe_pid,
+            backend_process_id: backend_pid,
+            owner: User {
+                user_id: owner_user_id,
+            },
+            parent_process_id: parent,
+            page_id: None,
+        },
+    );
 }
 
 #[cfg(test)]
@@ -469,16 +665,24 @@ mod tests {
         }
     }
 
-    fn plugin(folder: &str, dependencies: &[&str], entry: Option<&str>, components: Vec<FrontendComponent>) -> Plugin {
+    fn plugin(
+        folder: &str,
+        dependencies: &[&str],
+        entry: Option<&str>,
+        components: Vec<FrontendComponent>,
+    ) -> Plugin {
         Plugin {
             plugin_folder_name: format!("/plugins/{folder}"),
             configurable: None,
             manifest: PluginManifest {
-                meta_data: PluginMetaData { api_version: 3, entry_component: entry.map(str::to_string) },
+                meta_data: PluginMetaData {
+                    api_version: 3,
+                    entry_component: entry.map(str::to_string),
+                },
                 backend_specs: PluginBackendSpecification {
                     entry_point_file_path: "backend/plugin.py".into(),
                     lifetime: BackendLifetime::System(true),
-                    install_method: None
+                    install_method: None,
                 },
                 frontend_components: components,
                 description: PluginDescription {
@@ -496,16 +700,36 @@ mod tests {
 
     #[test]
     fn components_of_own_plugin_and_dependencies_are_resolved_and_checked() {
-        plugin_library::insert_test_plugin(990_001, plugin("test.parent", &["test.child"], Some("main"), vec![
-            component("main", TargetPanel::Center, &[]),
-            component("side", TargetPanel::Right, &[]),
-        ]));
-        plugin_library::insert_test_plugin(990_002, plugin("test.child", &[], Some("main"), vec![
-            component("main", TargetPanel::Bottom, &[]),
-        ]));
-        plugin_library::insert_test_plugin(990_003, plugin("test.stranger", &[], None, vec![
-            component("main", TargetPanel::Center, &[]),
-        ]));
+        plugin_library::insert_test_plugin(
+            990_001,
+            plugin(
+                "test.parent",
+                &["test.child"],
+                Some("main"),
+                vec![
+                    component("main", TargetPanel::Center, &[]),
+                    component("side", TargetPanel::Right, &[]),
+                ],
+            ),
+        );
+        plugin_library::insert_test_plugin(
+            990_002,
+            plugin(
+                "test.child",
+                &[],
+                Some("main"),
+                vec![component("main", TargetPanel::Bottom, &[])],
+            ),
+        );
+        plugin_library::insert_test_plugin(
+            990_003,
+            plugin(
+                "test.stranger",
+                &[],
+                None,
+                vec![component("main", TargetPanel::Center, &[])],
+            ),
+        );
         insert_test_frontend(990_101, 990_001, 1, 7, None);
         insert_test_frontend(990_102, 990_003, 1, 7, None);
         let owner = User { user_id: 7 };
@@ -519,39 +743,127 @@ mod tests {
             let c = dep.entry_component().unwrap().clone();
             (id, dep, c)
         };
-        assert_eq!((id, plugin.identifier(), component.target_panel), (990_002, "test.child".to_string(), TargetPanel::Bottom));
+        assert_eq!(
+            (id, plugin.identifier(), component.target_panel),
+            (990_002, "test.child".to_string(), TargetPanel::Bottom)
+        );
 
         // errors that need no process spawning
         let open = |fe, target| open_component(fe, target, None, false, &owner, None);
-        assert!(open(990_101, ComponentTarget::Dependency { plugin: "test.stranger".into(), component: None }).is_err()); // not declared
-        assert!(open(990_102, ComponentTarget::Dependency { plugin: "test.child".into(), component: None }).is_err());    // requester declares nothing
-        assert!(open(990_101, ComponentTarget::Own { component: "nope".into() }).is_err());                               // unknown component
-        assert!(open(555, ComponentTarget::Own { component: "main".into() }).is_err());                                   // unknown frontend
-        assert!(open_component(990_101, ComponentTarget::Own { component: "main".into() }, None, false, &User { user_id: 8 }, None).is_err()); // other user
-        assert!(open_component(990_101, ComponentTarget::Own { component: "side".into() }, Some("{not json".into()), false, &owner, None).is_err()); // bad params
+        assert!(open(
+            990_101,
+            ComponentTarget::Dependency {
+                plugin: "test.stranger".into(),
+                component: None
+            }
+        )
+        .is_err()); // not declared
+        assert!(open(
+            990_102,
+            ComponentTarget::Dependency {
+                plugin: "test.child".into(),
+                component: None
+            }
+        )
+        .is_err()); // requester declares nothing
+        assert!(open(
+            990_101,
+            ComponentTarget::Own {
+                component: "nope".into()
+            }
+        )
+        .is_err()); // unknown component
+        assert!(open(
+            555,
+            ComponentTarget::Own {
+                component: "main".into()
+            }
+        )
+        .is_err()); // unknown frontend
+        assert!(open_component(
+            990_101,
+            ComponentTarget::Own {
+                component: "main".into()
+            },
+            None,
+            false,
+            &User { user_id: 8 },
+            None
+        )
+        .is_err()); // other user
+        assert!(open_component(
+            990_101,
+            ComponentTarget::Own {
+                component: "side".into()
+            },
+            Some("{not json".into()),
+            false,
+            &owner,
+            None
+        )
+        .is_err()); // bad params
     }
 
     #[test]
     fn unnamed_component_defaults_to_entry_or_the_only_component() {
-        let single = plugin("test.single", &[], None, vec![component("only", TargetPanel::Left, &[])]);
+        let single = plugin(
+            "test.single",
+            &[],
+            None,
+            vec![component("only", TargetPanel::Left, &[])],
+        );
         assert_eq!(default_component(&single).unwrap().name, "only");
-        let entry = plugin("test.entry", &[], Some("b"), vec![component("a", TargetPanel::Left, &[]), component("b", TargetPanel::Left, &[])]);
+        let entry = plugin(
+            "test.entry",
+            &[],
+            Some("b"),
+            vec![
+                component("a", TargetPanel::Left, &[]),
+                component("b", TargetPanel::Left, &[]),
+            ],
+        );
         assert_eq!(default_component(&entry).unwrap().name, "b");
-        let ambiguous = plugin("test.many", &[], None, vec![component("a", TargetPanel::Left, &[]), component("b", TargetPanel::Left, &[])]);
+        let ambiguous = plugin(
+            "test.many",
+            &[],
+            None,
+            vec![
+                component("a", TargetPanel::Left, &[]),
+                component("b", TargetPanel::Left, &[]),
+            ],
+        );
         assert!(default_component(&ambiguous).is_none());
     }
 
     #[test]
     fn reuse_returns_the_existing_process_without_spawning() {
-        plugin_library::insert_test_plugin(990_011, plugin("test.reuse", &[], Some("main"), vec![
-            component("main", TargetPanel::Left, &[]),
-            component("editor", TargetPanel::Center, &[]),
-        ]));
+        plugin_library::insert_test_plugin(
+            990_011,
+            plugin(
+                "test.reuse",
+                &[],
+                Some("main"),
+                vec![
+                    component("main", TargetPanel::Left, &[]),
+                    component("editor", TargetPanel::Center, &[]),
+                ],
+            ),
+        );
         insert_test_frontend_component(990_111, 990_011, "main", 1, 7, None);
         insert_test_frontend_component(990_112, 990_011, "editor", 1, 7, Some(990_111));
         let owner = User { user_id: 7 };
 
-        let reused = open_component(990_111, ComponentTarget::Own { component: "editor".into() }, None, true, &owner, None).unwrap();
+        let reused = open_component(
+            990_111,
+            ComponentTarget::Own {
+                component: "editor".into(),
+            },
+            None,
+            true,
+            &owner,
+            None,
+        )
+        .unwrap();
         assert!(reused.reused);
         assert_eq!(reused.frontend_process_id, 990_112);
         assert_eq!(reused.target_panel, TargetPanel::Center);
@@ -561,21 +873,53 @@ mod tests {
 
     #[test]
     fn file_viewers_are_found_by_lowercase_extension() {
-        plugin_library::insert_test_plugin(990_021, plugin("test.viewer-a", &[], None, vec![
-            component("main", TargetPanel::Center, &["zzq", "zzr"]),
-        ]));
-        plugin_library::insert_test_plugin(990_022, plugin("test.viewer-b", &[], None, vec![
-            component("view", TargetPanel::Right, &["zzq"]),
-        ]));
+        plugin_library::insert_test_plugin(
+            990_021,
+            plugin(
+                "test.viewer-a",
+                &[],
+                None,
+                vec![component("main", TargetPanel::Center, &["zzq", "zzr"])],
+            ),
+        );
+        plugin_library::insert_test_plugin(
+            990_022,
+            plugin(
+                "test.viewer-b",
+                &[],
+                None,
+                vec![component("view", TargetPanel::Right, &["zzq"])],
+            ),
+        );
         let viewers = plugin_library::get_file_viewers("ZZQ");
-        let found: Vec<(u32, String)> = viewers.iter().map(|v| (v.plugin_id, v.component_name.clone())).collect();
-        assert_eq!(found, vec![(990_021, "main".to_string()), (990_022, "view".to_string())]);
+        let found: Vec<(u32, String)> = viewers
+            .iter()
+            .map(|v| (v.plugin_id, v.component_name.clone()))
+            .collect();
+        assert_eq!(
+            found,
+            vec![(990_021, "main".to_string()), (990_022, "view".to_string())]
+        );
         assert_eq!(plugin_library::get_file_viewers("zzr").len(), 1);
         assert!(plugin_library::get_file_viewers("nothing").is_empty());
 
         // a viewer is only opened for files it declared
-        assert!(open_file_viewer(990_021, "main", "/data/file.pdf", &User { user_id: 7 }, None).is_err());
-        assert!(open_file_viewer(990_021, "missing", "/data/file.zzq", &User { user_id: 7 }, None).is_err());
+        assert!(open_file_viewer(
+            990_021,
+            "main",
+            "/data/file.pdf",
+            &User { user_id: 7 },
+            None
+        )
+        .is_err());
+        assert!(open_file_viewer(
+            990_021,
+            "missing",
+            "/data/file.zzq",
+            &User { user_id: 7 },
+            None
+        )
+        .is_err());
     }
 
     #[test]
@@ -592,9 +936,21 @@ mod tests {
 
     fn candidates() -> Vec<BackendCandidate> {
         vec![
-            BackendCandidate { id: 20_005, plugin_id: 1, owner_user_id: 7 },
-            BackendCandidate { id: 20_002, plugin_id: 1, owner_user_id: 8 },
-            BackendCandidate { id: 20_009, plugin_id: 2, owner_user_id: 7 },
+            BackendCandidate {
+                id: 20_005,
+                plugin_id: 1,
+                owner_user_id: 7,
+            },
+            BackendCandidate {
+                id: 20_002,
+                plugin_id: 1,
+                owner_user_id: 8,
+            },
+            BackendCandidate {
+                id: 20_009,
+                plugin_id: 2,
+                owner_user_id: 7,
+            },
         ]
     }
 
@@ -607,7 +963,10 @@ mod tests {
 
         // a component opened by a component of the same plugin always shares the parent's backend
         for lifetime in [&panel, &session, &system] {
-            assert_eq!(choose_backend(1, lifetime, 7, Some(20_777), &running), Some(20_777));
+            assert_eq!(
+                choose_backend(1, lifetime, 7, Some(20_777), &running),
+                Some(20_777)
+            );
         }
         // panel: always a new backend
         assert_eq!(choose_backend(1, &panel, 7, None, &running), None);
@@ -626,15 +985,19 @@ mod tests {
     async fn insert_test_backend(be_pid: u32, lifetime: BackendLifetime) {
         let child = process::Command::new("sleep").arg("30").spawn().unwrap();
         let socket = std::env::temp_dir().join(format!("salus-test-lifecycle-{be_pid}.sock"));
-        let socket_join_handle = tokio::spawn(async move { BackendPluginSocketHandle::bind(socket).unwrap() });
-        backend_processes().lock().unwrap().insert(be_pid, PluginBackendProcess {
-            plugin_id: 1,
-            process_id: be_pid,
-            backend_lifetime: lifetime,
-            owner: User { user_id: 7 },
-            process: child,
-            socket_join_handle,
-        });
+        let socket_join_handle =
+            tokio::spawn(async move { BackendPluginSocketHandle::bind(socket).unwrap() });
+        backend_processes().lock().unwrap().insert(
+            be_pid,
+            PluginBackendProcess {
+                plugin_id: 1,
+                process_id: be_pid,
+                backend_lifetime: lifetime,
+                owner: User { user_id: 7 },
+                process: child,
+                socket_join_handle,
+            },
+        );
     }
 
     async fn backend_exited(be_pid: u32) -> bool {
@@ -656,7 +1019,10 @@ mod tests {
         insert_test_frontend_component(995_102, 1, "side", 995_001, 7, Some(995_101));
 
         close_frontend(995_101).await;
-        assert!(backend_processes().lock().unwrap().contains_key(&995_001), "a frontend is still open");
+        assert!(
+            backend_processes().lock().unwrap().contains_key(&995_001),
+            "a frontend is still open"
+        );
         assert!(frontend_processes().lock().unwrap().get(&995_102).is_some());
 
         close_frontend(995_102).await;
@@ -666,14 +1032,22 @@ mod tests {
 
     #[tokio::test]
     async fn session_and_system_backends_stay_running() {
-        for (be_pid, lifetime) in [(995_011, BackendLifetime::Session(true)), (995_012, BackendLifetime::System(true))] {
+        for (be_pid, lifetime) in [
+            (995_011, BackendLifetime::Session(true)),
+            (995_012, BackendLifetime::System(true)),
+        ] {
             insert_test_backend(be_pid, lifetime).await;
             insert_test_frontend_component(be_pid + 100, 1, "main", be_pid, 7, None);
             close_frontend(be_pid + 100).await;
             tokio::time::sleep(BACKEND_SHUTDOWN_GRACE + Duration::from_millis(300)).await;
             let mut backends = backend_processes().lock().unwrap();
-            let backend = backends.get_mut(&be_pid).expect("backend must stay registered");
-            assert!(backend.process.try_wait().unwrap().is_none(), "backend must keep running");
+            let backend = backends
+                .get_mut(&be_pid)
+                .expect("backend must stay registered");
+            assert!(
+                backend.process.try_wait().unwrap().is_none(),
+                "backend must keep running"
+            );
             backend.process.kill().unwrap();
             let _ = backend.process.wait();
         }
@@ -684,20 +1058,36 @@ mod tests {
         insert_test_backend(995_021, BackendLifetime::Panel).await;
         insert_test_frontend_component(995_121, 1, "main", 995_021, 7, None);
         insert_test_frontend_component(995_122, 1, "side", 995_021, 7, None);
-        frontend_processes().lock().unwrap().get_mut(&995_121).unwrap().page_id = Some("page-a".into());
-        frontend_processes().lock().unwrap().get_mut(&995_122).unwrap().page_id = Some("page-b".into());
+        frontend_processes()
+            .lock()
+            .unwrap()
+            .get_mut(&995_121)
+            .unwrap()
+            .page_id = Some("page-a".into());
+        frontend_processes()
+            .lock()
+            .unwrap()
+            .get_mut(&995_122)
+            .unwrap()
+            .page_id = Some("page-b".into());
 
-        assert!(close_frontend_of_user(995_121, &User { user_id: 8 }).await.is_err());
+        assert!(close_frontend_of_user(995_121, &User { user_id: 8 })
+            .await
+            .is_err());
         assert!(frontend_processes().lock().unwrap().contains_key(&995_121));
 
         close_page_frontends("page-a").await;
         assert!(!frontend_processes().lock().unwrap().contains_key(&995_121));
         assert!(frontend_processes().lock().unwrap().contains_key(&995_122));
 
-        close_frontend_of_user(995_122, &User { user_id: 7 }).await.unwrap();
+        close_frontend_of_user(995_122, &User { user_id: 7 })
+            .await
+            .unwrap();
         assert!(backend_exited(995_021).await);
         // closing something that is already gone is fine
-        close_frontend_of_user(995_122, &User { user_id: 7 }).await.unwrap();
+        close_frontend_of_user(995_122, &User { user_id: 7 })
+            .await
+            .unwrap();
     }
 
     #[test]

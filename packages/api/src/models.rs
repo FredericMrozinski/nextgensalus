@@ -17,7 +17,10 @@ pub enum InstallMethod {
     /// A script provided by the plugin developer, relative to the plugin folder.
     Script(String),
     /// A Python environment set up by Salus.
-    Python { version: String, requirements: String },
+    Python {
+        version: String,
+        requirements: String,
+    },
 }
 
 #[derive(PartialEq, Clone, Serialize, Deserialize, Debug)]
@@ -110,12 +113,19 @@ pub struct User {
 
 impl Plugin {
     pub fn component(&self, name: &str) -> Option<&FrontendComponent> {
-        self.manifest.frontend_components.iter().find(|component| component.name == name)
+        self.manifest
+            .frontend_components
+            .iter()
+            .find(|component| component.name == name)
     }
 
     /// The component the plugin picker opens, if the plugin has one.
     pub fn entry_component(&self) -> Option<&FrontendComponent> {
-        self.manifest.meta_data.entry_component.as_deref().and_then(|name| self.component(name))
+        self.manifest
+            .meta_data
+            .entry_component
+            .as_deref()
+            .and_then(|name| self.component(name))
     }
 
     /// Stable identifier of the plugin: the name of its folder in the plugins directory.

@@ -45,7 +45,11 @@ impl SettingType {
     ];
 
     pub fn name(self) -> &'static str {
-        Self::ALL.iter().find(|(_, t)| *t == self).map(|(name, _)| *name).unwrap()
+        Self::ALL
+            .iter()
+            .find(|(_, t)| *t == self)
+            .map(|(name, _)| *name)
+            .unwrap()
     }
 
     fn parse(name: &str) -> Option<Self> {
@@ -76,12 +80,16 @@ impl Setting {
         let fail = |expected: &str| Err(format!("'{}' expects {expected}", self.key));
         match self.kind {
             SettingType::Int => {
-                let Some(number) = value.as_i64() else { return fail("an integer") };
+                let Some(number) = value.as_i64() else {
+                    return fail("an integer");
+                };
                 self.check_range(number as f64)?;
                 Ok(json!(number))
             }
             SettingType::Float => {
-                let Some(number) = value.as_f64().filter(|n| n.is_finite()) else { return fail("a number") };
+                let Some(number) = value.as_f64().filter(|n| n.is_finite()) else {
+                    return fail("a number");
+                };
                 self.check_range(number)?;
                 Ok(json!(number))
             }
@@ -89,13 +97,18 @@ impl Setting {
                 Value::Bool(_) => Ok(value.clone()),
                 _ => fail("true or false"),
             },
-            SettingType::String | SettingType::FilePath | SettingType::DirectoryPath => match value {
+            SettingType::String | SettingType::FilePath | SettingType::DirectoryPath => match value
+            {
                 Value::String(_) => Ok(value.clone()),
                 _ => fail("a string"),
             },
             SettingType::Choice => match value.as_str() {
                 Some(choice) if self.choices.iter().any(|c| c == choice) => Ok(value.clone()),
-                _ => Err(format!("'{}' expects one of: {}", self.key, self.choices.join(", "))),
+                _ => Err(format!(
+                    "'{}' expects one of: {}",
+                    self.key,
+                    self.choices.join(", ")
+                )),
             },
         }
     }
@@ -103,7 +116,12 @@ impl Setting {
     fn check_range(&self, number: f64) -> Result<(), String> {
         if self.min.is_some_and(|min| number < min) || self.max.is_some_and(|max| number > max) {
             let bound = |b: Option<f64>| b.map_or("unbounded".to_string(), |b| b.to_string());
-            return Err(format!("'{}' must be between {} and {}", self.key, bound(self.min), bound(self.max)));
+            return Err(format!(
+                "'{}' must be between {} and {}",
+                self.key,
+                bound(self.min),
+                bound(self.max)
+            ));
         }
         Ok(())
     }
@@ -133,7 +151,10 @@ impl Setting {
 }
 
 fn valid_key(key: &str) -> bool {
-    !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    !key.is_empty()
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 impl Configurable {
@@ -147,9 +168,13 @@ impl Configurable {
 
     /// Parses the text of a configurable file. Errors name the offending setting.
     pub fn parse(text: &str) -> Result<Configurable, String> {
-        let table: toml::Table = text.parse().map_err(|e: toml::de::Error| format!("not valid TOML: {e}"))?;
+        let table: toml::Table = text
+            .parse()
+            .map_err(|e: toml::de::Error| format!("not valid TOML: {e}"))?;
         if let Some(unknown) = table.keys().find(|key| key.as_str() != "setting") {
-            return Err(format!("unknown top-level key '{unknown}'; settings are declared as [[setting]] tables"));
+            return Err(format!(
+                "unknown top-level key '{unknown}'; settings are declared as [[setting]] tables"
+            ));
         }
         let entries = match table.get("setting") {
             None => return Ok(Configurable::default()),
@@ -160,9 +185,14 @@ impl Configurable {
         let mut settings: Vec<Setting> = Vec::new();
         let mut seen = HashSet::new();
         for (index, entry) in entries.iter().enumerate() {
-            let table = entry.as_table().ok_or_else(|| format!("setting #{}: must be a table", index + 1))?;
+            let table = entry
+                .as_table()
+                .ok_or_else(|| format!("setting #{}: must be a table", index + 1))?;
             let setting = parse_setting(table).map_err(|e| {
-                let label = table.get("key").and_then(|k| k.as_str()).map_or(format!("#{}", index + 1), |k| format!("'{k}'"));
+                let label = table
+                    .get("key")
+                    .and_then(|k| k.as_str())
+                    .map_or(format!("#{}", index + 1), |k| format!("'{k}'"));
                 format!("setting {label}: {e}")
             })?;
             if !seen.insert(setting.key.clone()) {
@@ -191,10 +221,16 @@ impl Configurable {
 
     /// Applies `updates` to the stored values: a value sets the key, `null` removes it (back to the default).
     /// Nothing is changed if any update is invalid.
-    pub fn apply(&self, stored: &Map<String, Value>, updates: &Map<String, Value>) -> Result<Map<String, Value>, String> {
+    pub fn apply(
+        &self,
+        stored: &Map<String, Value>,
+        updates: &Map<String, Value>,
+    ) -> Result<Map<String, Value>, String> {
         let mut result = stored.clone();
         for (key, value) in updates {
-            let setting = self.setting(key).ok_or_else(|| format!("unknown setting '{key}'"))?;
+            let setting = self
+                .setting(key)
+                .ok_or_else(|| format!("unknown setting '{key}'"))?;
             if value.is_null() {
                 result.remove(key);
             } else {
@@ -206,7 +242,16 @@ impl Configurable {
 }
 
 fn parse_setting(table: &toml::Table) -> Result<Setting, String> {
-    const KNOWN: [&str; 8] = ["key", "name", "description", "type", "default", "min", "max", "choices"];
+    const KNOWN: [&str; 8] = [
+        "key",
+        "name",
+        "description",
+        "type",
+        "default",
+        "min",
+        "max",
+        "choices",
+    ];
     if let Some(unknown) = table.keys().find(|key| !KNOWN.contains(&key.as_str())) {
         return Err(format!("unknown key '{unknown}'"));
     }
@@ -221,12 +266,17 @@ fn parse_setting(table: &toml::Table) -> Result<Setting, String> {
     if !valid_key(&key) {
         return Err(format!("key '{key}' must match [A-Za-z0-9_-]+"));
     }
-    let name = string("name")?.filter(|n| !n.is_empty()).ok_or("'name' (the display name) is required")?;
+    let name = string("name")?
+        .filter(|n| !n.is_empty())
+        .ok_or("'name' (the display name) is required")?;
     let description = string("description")?.unwrap_or_default();
     let type_name = string("type")?.ok_or("'type' is required")?;
     let kind = SettingType::parse(&type_name).ok_or_else(|| {
         let known: Vec<_> = SettingType::ALL.iter().map(|(n, _)| *n).collect();
-        format!("unknown type '{type_name}' (use one of: {})", known.join(", "))
+        format!(
+            "unknown type '{type_name}' (use one of: {})",
+            known.join(", ")
+        )
     })?;
 
     let number = |key: &str| -> Result<Option<f64>, String> {
@@ -251,10 +301,14 @@ fn parse_setting(table: &toml::Table) -> Result<Setting, String> {
     match (table.get("choices"), kind) {
         (None, SettingType::Choice) => return Err("a choice setting needs 'choices'".into()),
         (None, _) => {}
-        (Some(_), kind) if kind != SettingType::Choice => return Err("'choices' only applies to choice settings".into()),
+        (Some(_), kind) if kind != SettingType::Choice => {
+            return Err("'choices' only applies to choice settings".into())
+        }
         (Some(toml::Value::Array(list)), _) => {
             for item in list {
-                let choice = item.as_str().ok_or("'choices' must be an array of strings")?;
+                let choice = item
+                    .as_str()
+                    .ok_or("'choices' must be an array of strings")?;
                 if choices.iter().any(|c| c == choice) {
                     return Err(format!("choice '{choice}' is listed twice"));
                 }
@@ -267,10 +321,23 @@ fn parse_setting(table: &toml::Table) -> Result<Setting, String> {
         (Some(_), _) => return Err("'choices' must be an array of strings".into()),
     }
 
-    let mut setting = Setting { key, name, description, kind, default: None, min, max, choices };
+    let mut setting = Setting {
+        key,
+        name,
+        description,
+        kind,
+        default: None,
+        min,
+        max,
+        choices,
+    };
     if let Some(default) = table.get("default") {
         let default = serde_json::to_value(default).map_err(|e| format!("'default': {e}"))?;
-        setting.default = Some(setting.validate(&default).map_err(|e| format!("default: {e}"))?);
+        setting.default = Some(
+            setting
+                .validate(&default)
+                .map_err(|e| format!("default: {e}"))?,
+        );
     }
     Ok(setting)
 }
@@ -316,7 +383,10 @@ type = "directory-path"
         let c = Configurable::parse(SAMPLE).unwrap();
         assert_eq!(c.settings.len(), 4);
         let zoom = c.setting("zoom").unwrap();
-        assert_eq!((zoom.kind, zoom.min, zoom.max), (SettingType::Float, Some(1.0), Some(4.0)));
+        assert_eq!(
+            (zoom.kind, zoom.min, zoom.max),
+            (SettingType::Float, Some(1.0), Some(4.0))
+        );
         assert_eq!(zoom.default, Some(json!(1.5)));
         assert_eq!(zoom.description, "How far one click zooms.");
         assert_eq!(c.setting("count").unwrap().default, None);
@@ -327,7 +397,10 @@ type = "directory-path"
 
     #[test]
     fn rejects_bad_configurables() {
-        let bad = |extra: &str| Configurable::parse(&format!("[[setting]]\nkey = \"k\"\nname = \"N\"\n{extra}")).unwrap_err();
+        let bad = |extra: &str| {
+            Configurable::parse(&format!("[[setting]]\nkey = \"k\"\nname = \"N\"\n{extra}"))
+                .unwrap_err()
+        };
         assert!(bad("type = \"nope\"").contains("unknown type"));
         assert!(bad("").contains("'type' is required"));
         assert!(bad("type = \"int\"\ndefault = 1.5").contains("integer"));
@@ -337,10 +410,20 @@ type = "directory-path"
         assert!(bad("type = \"choice\"\nchoices = [\"a\"]\ndefault = \"b\"").contains("one of"));
         assert!(bad("type = \"bool\"\nchoices = [\"a\"]").contains("only applies"));
         assert!(bad("type = \"bool\"\nunknown = 1").contains("unknown key"));
-        assert!(Configurable::parse("[[setting]]\nkey = \"a b\"\nname = \"N\"\ntype = \"bool\"").unwrap_err().contains("must match"));
-        assert!(Configurable::parse("[[setting]]\nkey = \"a\"\ntype = \"bool\"").unwrap_err().contains("display name"));
+        assert!(
+            Configurable::parse("[[setting]]\nkey = \"a b\"\nname = \"N\"\ntype = \"bool\"")
+                .unwrap_err()
+                .contains("must match")
+        );
+        assert!(
+            Configurable::parse("[[setting]]\nkey = \"a\"\ntype = \"bool\"")
+                .unwrap_err()
+                .contains("display name")
+        );
         let twice = "[[setting]]\nkey = \"a\"\nname = \"A\"\ntype = \"bool\"\n";
-        assert!(Configurable::parse(&format!("{twice}{twice}")).unwrap_err().contains("twice"));
+        assert!(Configurable::parse(&format!("{twice}{twice}"))
+            .unwrap_err()
+            .contains("twice"));
         assert!(Configurable::parse("x = 1").is_err());
     }
 
@@ -362,18 +445,36 @@ type = "directory-path"
     #[test]
     fn effective_values_fall_back_to_defaults() {
         let c = Configurable::parse(SAMPLE).unwrap();
-        let values = c.effective(&map(json!({"zoom": 2.0, "count": 7, "gone": 1, "mode": "invalid"})));
-        assert_eq!(Value::Object(values), json!({"zoom": 2.0, "count": 7, "mode": "fast"}));
-        assert_eq!(Value::Object(c.effective(&Map::new())), json!({"zoom": 1.5, "mode": "fast"}));
+        let values = c.effective(&map(
+            json!({"zoom": 2.0, "count": 7, "gone": 1, "mode": "invalid"}),
+        ));
+        assert_eq!(
+            Value::Object(values),
+            json!({"zoom": 2.0, "count": 7, "mode": "fast"})
+        );
+        assert_eq!(
+            Value::Object(c.effective(&Map::new())),
+            json!({"zoom": 1.5, "mode": "fast"})
+        );
     }
 
     #[test]
     fn apply_sets_resets_and_is_all_or_nothing() {
         let c = Configurable::parse(SAMPLE).unwrap();
         let stored = map(json!({"count": 1, "zoom": 2.0}));
-        let updated = c.apply(&stored, &map(json!({"count": 9, "zoom": null, "mode": "exact"}))).unwrap();
+        let updated = c
+            .apply(
+                &stored,
+                &map(json!({"count": 9, "zoom": null, "mode": "exact"})),
+            )
+            .unwrap();
         assert_eq!(Value::Object(updated), json!({"count": 9, "mode": "exact"}));
-        assert!(c.apply(&stored, &map(json!({"count": 9, "mode": "slow"}))).is_err());
-        assert!(c.apply(&stored, &map(json!({"nope": 1}))).unwrap_err().contains("unknown setting"));
+        assert!(c
+            .apply(&stored, &map(json!({"count": 9, "mode": "slow"})))
+            .is_err());
+        assert!(c
+            .apply(&stored, &map(json!({"nope": 1})))
+            .unwrap_err()
+            .contains("unknown setting"));
     }
 }

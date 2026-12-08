@@ -32,10 +32,16 @@ impl PluginMessageFrame {
     /// Body only, without the u32 length prefix.
     pub fn encode(&self) -> std::io::Result<Vec<u8>> {
         let channel = self.logical_channel.as_bytes();
-        if channel.len() > u16::MAX as usize { return Err(invalid("channel too long")); }
-        if self.flags & !FLAG_MORE_FRAGMENTS != 0 { return Err(invalid("unknown flags")); }
+        if channel.len() > u16::MAX as usize {
+            return Err(invalid("channel too long"));
+        }
+        if self.flags & !FLAG_MORE_FRAGMENTS != 0 {
+            return Err(invalid("unknown flags"));
+        }
         let len = HEADER_LEN + channel.len() + self.payload.len();
-        if len > MAX_FRAME_SIZE { return Err(invalid("frame too large")); }
+        if len > MAX_FRAME_SIZE {
+            return Err(invalid("frame too large"));
+        }
 
         let mut b = Vec::with_capacity(len);
         b.extend_from_slice(&self.frontend_process_id.to_le_bytes());
@@ -48,12 +54,18 @@ impl PluginMessageFrame {
     }
 
     pub fn decode(body: &[u8]) -> std::io::Result<Self> {
-        if body.len() < HEADER_LEN { return Err(invalid("frame shorter than header")); }
+        if body.len() < HEADER_LEN {
+            return Err(invalid("frame shorter than header"));
+        }
         let flags = body[8];
-        if flags & !FLAG_MORE_FRAGMENTS != 0 { return Err(invalid("unknown flags")); }
+        if flags & !FLAG_MORE_FRAGMENTS != 0 {
+            return Err(invalid("unknown flags"));
+        }
         let channel_len = u16::from_le_bytes([body[9], body[10]]) as usize;
         let channel_end = HEADER_LEN + channel_len;
-        if channel_end > body.len() { return Err(invalid("channel past end of frame")); }
+        if channel_end > body.len() {
+            return Err(invalid("channel past end of frame"));
+        }
         let logical_channel = std::str::from_utf8(&body[HEADER_LEN..channel_end])
             .map_err(|_| invalid("channel is not UTF-8"))?
             .to_string();
@@ -92,7 +104,9 @@ pub fn unpack_meta(payload: &[u8]) -> Result<(Meta, &[u8]), String> {
         .checked_add(meta_len)
         .filter(|end| *end <= payload.len())
         .ok_or("meta runs past end of payload")?;
-    match serde_json::from_slice::<serde_json::Value>(&payload[4..end]).map_err(|e| e.to_string())? {
+    match serde_json::from_slice::<serde_json::Value>(&payload[4..end])
+        .map_err(|e| e.to_string())?
+    {
         serde_json::Value::Object(meta) => Ok((meta, &payload[end..])),
         _ => Err("meta is not a JSON object".into()),
     }

@@ -158,7 +158,8 @@ pub struct HttpReply {
 type PendingKey = (u32, u32); // (backend pid, request id)
 
 fn pending_requests() -> &'static Mutex<HashMap<PendingKey, oneshot::Sender<HttpReply>>> {
-    static PENDING: OnceLock<Mutex<HashMap<PendingKey, oneshot::Sender<HttpReply>>>> = OnceLock::new();
+    static PENDING: OnceLock<Mutex<HashMap<PendingKey, oneshot::Sender<HttpReply>>>> =
+        OnceLock::new();
     PENDING.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -180,7 +181,10 @@ impl Drop for PendingGuard {
 /// Called by the message router for every reassembled `http://` frame from a backend.
 pub fn handle_backend_frame(be_pid: u32, frame: PluginMessageFrame) {
     if frame.logical_channel != RESPONSE_CHANNEL {
-        warn!("Backend [{be_pid}]: ignoring unexpected http:// channel '{}'", frame.logical_channel);
+        warn!(
+            "Backend [{be_pid}]: ignoring unexpected http:// channel '{}'",
+            frame.logical_channel
+        );
         return;
     }
 
@@ -192,7 +196,11 @@ pub fn handle_backend_frame(be_pid: u32, frame: PluginMessageFrame) {
         }
     };
 
-    let Some(id) = meta.get("id").and_then(|v| v.as_u64()).and_then(|v| u32::try_from(v).ok()) else {
+    let Some(id) = meta
+        .get("id")
+        .and_then(|v| v.as_u64())
+        .and_then(|v| u32::try_from(v).ok())
+    else {
         warn!("Backend [{be_pid}]: http response without valid id");
         return;
     };
@@ -213,7 +221,10 @@ pub fn handle_backend_frame(be_pid: u32, frame: PluginMessageFrame) {
                 .iter()
                 .filter_map(|pair| {
                     let pair = pair.as_array()?;
-                    Some((pair.first()?.as_str()?.to_string(), pair.get(1)?.as_str()?.to_string()))
+                    Some((
+                        pair.first()?.as_str()?.to_string(),
+                        pair.get(1)?.as_str()?.to_string(),
+                    ))
                 })
                 .collect()
         })
@@ -222,7 +233,11 @@ pub fn handle_backend_frame(be_pid: u32, frame: PluginMessageFrame) {
     let sender = pending_requests().lock().unwrap().remove(&(be_pid, id));
     match sender {
         Some(sender) => {
-            let _ = sender.send(HttpReply { status: status as u16, headers, body: body.to_vec() });
+            let _ = sender.send(HttpReply {
+                status: status as u16,
+                headers,
+                body: body.to_vec(),
+            });
         }
         None => warn!("Backend [{be_pid}]: response for unknown or completed request {id}"),
     }
@@ -231,22 +246,33 @@ pub fn handle_backend_frame(be_pid: u32, frame: PluginMessageFrame) {
 /// Drops all routes of the backend and fails its pending requests (their receivers see 502).
 pub fn backend_disconnected(be_pid: u32) {
     route_tables().lock().unwrap().remove(&be_pid);
-    pending_requests().lock().unwrap().retain(|(pid, _), _| *pid != be_pid);
+    pending_requests()
+        .lock()
+        .unwrap()
+        .retain(|(pid, _), _| *pid != be_pid);
 }
 
 // ============================================================================
 // Forwarding
 // ============================================================================
 
-async fn wait_for_route(be_pid: u32, method: &str, path: &str) -> Result<(String, Vec<(String, String)>), StatusCode> {
+async fn wait_for_route(
+    be_pid: u32,
+    method: &str,
+    path: &str,
+) -> Result<(String, Vec<(String, String)>), StatusCode> {
     let started = std::time::Instant::now();
     loop {
         if let Some(matched) = match_route(be_pid, method, path) {
             return Ok(matched);
         }
         match plugin_message_router::backend_connected_since(be_pid) {
-            Some(since) if since.elapsed() >= ROUTE_OPEN_GRACE => return Err(StatusCode::NOT_FOUND),
-            None if started.elapsed() >= BACKEND_CONNECT_TIMEOUT => return Err(StatusCode::SERVICE_UNAVAILABLE),
+            Some(since) if since.elapsed() >= ROUTE_OPEN_GRACE => {
+                return Err(StatusCode::NOT_FOUND)
+            }
+            None if started.elapsed() >= BACKEND_CONNECT_TIMEOUT => {
+                return Err(StatusCode::SERVICE_UNAVAILABLE)
+            }
             _ => tokio::time::sleep(Duration::from_millis(50)).await,
         }
     }
@@ -349,7 +375,9 @@ async fn handle_request(
     let forwarded_headers: Vec<(String, String)> = headers
         .iter()
         .filter(|(name, _)| FORWARDED_REQUEST_HEADERS.contains(&name.as_str()))
-        .filter_map(|(name, value)| Some((name.as_str().to_string(), value.to_str().ok()?.to_string())))
+        .filter_map(|(name, value)| {
+            Some((name.as_str().to_string(), value.to_str().ok()?.to_string()))
+        })
         .collect();
 
     match request_via_backend(
@@ -377,7 +405,10 @@ fn build_response(reply: HttpReply) -> Response {
         if BLOCKED_RESPONSE_HEADERS.contains(&name.to_ascii_lowercase().as_str()) {
             continue;
         }
-        if let (Ok(name), Ok(value)) = (HeaderName::from_bytes(name.as_bytes()), HeaderValue::from_str(value)) {
+        if let (Ok(name), Ok(value)) = (
+            HeaderName::from_bytes(name.as_bytes()),
+            HeaderValue::from_str(value),
+        ) {
             builder = builder.header(name, value);
         }
     }
@@ -462,7 +493,10 @@ mod tests {
         }
         .encode()
         .unwrap();
-        stream.write_all(&(body.len() as u32).to_le_bytes()).await.unwrap();
+        stream
+            .write_all(&(body.len() as u32).to_le_bytes())
+            .await
+            .unwrap();
         stream.write_all(&body).await.unwrap();
     }
 
@@ -485,7 +519,13 @@ mod tests {
 
         // Backend opens a route and gets an ok reply on the same channel.
         let open = json!({"id": 1, "method": "POST", "path": "/doc/{id}"});
-        write_frame(&mut backend, 0, "salus://http/open", salus_control::pack_meta(&open, b"")).await;
+        write_frame(
+            &mut backend,
+            0,
+            "salus://http/open",
+            salus_control::pack_meta(&open, b""),
+        )
+        .await;
         let reply = read_frame(&mut backend).await;
         assert_eq!(reply.logical_channel, "salus://http/open");
         assert_eq!(reply.frontend_process_id, 0);
@@ -494,7 +534,13 @@ mod tests {
         assert_eq!(reply_meta["ok"], true);
 
         // Unknown topic is answered with ok:false.
-        write_frame(&mut backend, 0, "salus://nope", salus_control::pack_meta(&json!({"id": 2}), b"")).await;
+        write_frame(
+            &mut backend,
+            0,
+            "salus://nope",
+            salus_control::pack_meta(&json!({"id": 2}), b""),
+        )
+        .await;
         let reply = read_frame(&mut backend).await;
         let (reply_meta, _) = salus_control::unpack_meta(&reply.payload).unwrap();
         assert_eq!(reply_meta["ok"], false);
@@ -525,15 +571,33 @@ mod tests {
         assert_eq!(meta["query_string"], "a=1");
         assert_eq!(meta["headers"][0][0], "content-type");
 
-        let response = json!({"id": meta["id"], "status": 201, "headers": [["content-type", "text/plain"]]});
-        write_frame(&mut backend, fe_pid, "http://response", salus_control::pack_meta(&response, b"ok")).await;
+        let response =
+            json!({"id": meta["id"], "status": 201, "headers": [["content-type", "text/plain"]]});
+        write_frame(
+            &mut backend,
+            fe_pid,
+            "http://response",
+            salus_control::pack_meta(&response, b"ok"),
+        )
+        .await;
         let reply = request.await.unwrap().unwrap();
         assert_eq!(reply.status, 201);
         assert_eq!(reply.body, b"ok");
-        assert_eq!(reply.headers, vec![("content-type".to_string(), "text/plain".to_string())]);
+        assert_eq!(
+            reply.headers,
+            vec![("content-type".to_string(), "text/plain".to_string())]
+        );
 
         // Backend disappears while a request is pending -> 502, and routes are dropped.
-        let pending = tokio::spawn(request_via_backend(be_pid, fe_pid, "POST", "/doc/1", "", vec![], b""));
+        let pending = tokio::spawn(request_via_backend(
+            be_pid,
+            fe_pid,
+            "POST",
+            "/doc/1",
+            "",
+            vec![],
+            b"",
+        ));
         let _ = read_frame(&mut backend).await;
         drop(backend);
         assert_eq!(pending.await.unwrap().err(), Some(StatusCode::BAD_GATEWAY));
@@ -550,19 +614,39 @@ mod tests {
         let _accept = plugin_message_router::establish_backend_streams(be_pid, handle);
 
         // The frontend asks before the backend even connected.
-        let request = tokio::spawn(request_via_backend(be_pid, fe_pid, "GET", "/late", "", vec![], b""));
+        let request = tokio::spawn(request_via_backend(
+            be_pid,
+            fe_pid,
+            "GET",
+            "/late",
+            "",
+            vec![],
+            b"",
+        ));
         tokio::time::sleep(Duration::from_millis(150)).await;
 
         let mut backend = UnixStream::connect(&path).await.unwrap();
         tokio::time::sleep(Duration::from_millis(150)).await;
         let open = json!({"id": 1, "method": "GET", "path": "/late"});
-        write_frame(&mut backend, 0, "salus://http/open", salus_control::pack_meta(&open, b"")).await;
+        write_frame(
+            &mut backend,
+            0,
+            "salus://http/open",
+            salus_control::pack_meta(&open, b""),
+        )
+        .await;
         let _ = read_frame(&mut backend).await;
 
         let forwarded = read_frame(&mut backend).await;
         let (meta, _) = salus_control::unpack_meta(&forwarded.payload).unwrap();
         let response = json!({"id": meta["id"], "status": 200, "headers": []});
-        write_frame(&mut backend, fe_pid, "http://response", salus_control::pack_meta(&response, b"")).await;
+        write_frame(
+            &mut backend,
+            fe_pid,
+            "http://response",
+            salus_control::pack_meta(&response, b""),
+        )
+        .await;
         assert_eq!(request.await.unwrap().unwrap().status, 200);
         let _ = std::fs::remove_file(&path);
     }

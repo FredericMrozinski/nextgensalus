@@ -23,7 +23,9 @@ pub fn Dock() -> Element {
         (false, true) => "dock dock-hovering",
         (false, false) => "dock",
     };
-    let style = hover().map(|(x, y)| format!("--hover-x: {x}px; --hover-y: {y}px")).unwrap_or_default();
+    let style = hover()
+        .map(|(x, y)| format!("--hover-x: {x}px; --hover-y: {y}px"))
+        .unwrap_or_default();
 
     rsx! {
         nav { class: "{class}", style: "{style}",
@@ -87,7 +89,12 @@ fn DockItem(
     let workspace = use_context::<WorkspaceState>();
     let id = plugin.plugin_id;
     let mut mounted = use_signal(|| None::<std::rc::Rc<MountedData>>);
-    let initial = plugin.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+    let initial = plugin
+        .name
+        .chars()
+        .next()
+        .map(|c| c.to_uppercase().to_string())
+        .unwrap_or_default();
 
     rsx! {
         button {

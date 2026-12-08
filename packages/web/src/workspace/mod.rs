@@ -10,14 +10,14 @@ mod viewer_picker;
 pub use state::WorkspaceState;
 
 use dioxus::prelude::*;
-use futures::StreamExt;
-use std::cell::RefCell;
-use std::rc::Rc;
 use dock::Dock;
+use futures::StreamExt;
 use panel::Panel;
-use viewer_picker::ViewerPicker;
 use resize_handle::{ResizeAxis, ResizeHandle};
 use state::{PanelId, TabContent, ViewerPickerRequest};
+use std::cell::RefCell;
+use std::rc::Rc;
+use viewer_picker::ViewerPicker;
 
 pub const THEME_CSS: Asset = asset!("/assets/theme.css");
 
@@ -46,7 +46,10 @@ pub fn Workspace() -> Element {
                 if component.reused && workspace.focus_frontend(component.frontend_process_id) {
                     continue;
                 }
-                workspace.open_tab(component.target_panel.into(), TabContent::Component(component));
+                workspace.open_tab(
+                    component.target_panel.into(),
+                    TabContent::Component(component),
+                );
             }
         }
     });
@@ -110,7 +113,6 @@ pub fn Workspace() -> Element {
     let left_width = workspace.left_width();
     let right_width = workspace.right_width();
     let bottom_height = workspace.bottom_height();
-
 
     rsx! {
         document::Stylesheet { href: THEME_CSS }

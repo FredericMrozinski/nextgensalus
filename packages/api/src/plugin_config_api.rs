@@ -23,14 +23,18 @@ pub fn plugin_of_frontend(fe_pid: u32, jar: &CookieJar) -> Result<Plugin, Status
     if owner.user_id != user_id {
         return Err(StatusCode::FORBIDDEN);
     }
-    let plugin_id = plugin_process_manager::get_plugin_id_for_fe_pid(fe_pid).ok_or(StatusCode::NOT_FOUND)?;
+    let plugin_id =
+        plugin_process_manager::get_plugin_id_for_fe_pid(fe_pid).ok_or(StatusCode::NOT_FOUND)?;
     plugin_library::get_plugin_from_id(&plugin_id).ok_or(StatusCode::NOT_FOUND)
 }
 
 pub fn json_response(status: StatusCode, value: &Value) -> Response {
     (
         status,
-        [(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")],
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
         value.to_string(),
     )
         .into_response()
@@ -51,11 +55,20 @@ pub fn error_response(error: ConfigError) -> Response {
 pub fn parse_updates(body: &[u8]) -> Result<Map<String, Value>, Response> {
     match serde_json::from_slice::<Value>(body) {
         Ok(Value::Object(map)) => Ok(map),
-        _ => Err((StatusCode::BAD_REQUEST, "the body must be a JSON object of settings").into_response()),
+        _ => Err((
+            StatusCode::BAD_REQUEST,
+            "the body must be a JSON object of settings",
+        )
+            .into_response()),
     }
 }
 
-pub async fn handle(Path(fe_pid): Path<u32>, jar: CookieJar, method: Method, body: Bytes) -> Response {
+pub async fn handle(
+    Path(fe_pid): Path<u32>,
+    jar: CookieJar,
+    method: Method,
+    body: Bytes,
+) -> Response {
     let plugin = match plugin_of_frontend(fe_pid, &jar) {
         Ok(plugin) => plugin,
         Err(status) => return status.into_response(),

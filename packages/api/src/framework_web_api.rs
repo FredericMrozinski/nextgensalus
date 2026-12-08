@@ -1,15 +1,15 @@
-use crate::models::{FileViewer, Plugin, SpawnedComponent};
-use axum_extra::extract::CookieJar;
-#[cfg(feature = "server")]
-use dioxus::fullstack::FullstackContext;
 #[cfg(feature = "server")]
 use crate::models::User;
+use crate::models::{FileViewer, Plugin, SpawnedComponent};
 #[cfg(feature = "server")]
 use crate::plugin_library;
 #[cfg(feature = "server")]
 use crate::plugin_process_manager::{self, ComponentTarget};
 #[cfg(feature = "server")]
 use crate::session_manager;
+use axum_extra::extract::CookieJar;
+#[cfg(feature = "server")]
+use dioxus::fullstack::FullstackContext;
 use dioxus::prelude::*;
 
 // TODO all of these functions should take a session token. Remember, that they
@@ -51,12 +51,17 @@ pub struct DockPlugin {
 #[server]
 pub async fn get_dock_plugins() -> Result<Vec<DockPlugin>, ServerFnError> {
     session_user().await?;
-    let mut res: Vec<DockPlugin> = plugin_library::get_plugins().iter()
+    let mut res: Vec<DockPlugin> = plugin_library::get_plugins()
+        .iter()
         .filter(|(_, plugin)| plugin.entry_component().is_some())
         .map(|(id, plugin)| DockPlugin {
             plugin_id: *id,
             name: plugin.manifest.description.name.clone(),
-            icon: plugin.manifest.description.icon.as_ref()
+            icon: plugin
+                .manifest
+                .description
+                .icon
+                .as_ref()
                 .map(|icon| format!("{}/{}", plugin.identifier(), icon)),
         })
         .collect();
@@ -67,7 +72,10 @@ pub async fn get_dock_plugins() -> Result<Vec<DockPlugin>, ServerFnError> {
 /// Opens a plugin from the plugin picker: spawns a frontend process for its entry component.
 /// `page_id` identifies the browser page; its frontends are closed when the page's connection ends.
 #[server]
-pub async fn open_plugin(plugin_id: u32, page_id: Option<String>) -> Result<SpawnedComponent, ServerFnError> {
+pub async fn open_plugin(
+    plugin_id: u32,
+    page_id: Option<String>,
+) -> Result<SpawnedComponent, ServerFnError> {
     let user = session_user().await?;
     plugin_process_manager::open_plugin_entry(plugin_id, &user, page_id).map_err(ServerFnError::new)
 }
@@ -93,8 +101,15 @@ pub async fn open_frontend_component(
         (None, None) => return Err(ServerFnError::new("a component name is required")),
         (Some(plugin), component) => ComponentTarget::Dependency { plugin, component },
     };
-    plugin_process_manager::open_component(requester_frontend_process_id, target, params, reuse, &user, page_id)
-        .map_err(ServerFnError::new)
+    plugin_process_manager::open_component(
+        requester_frontend_process_id,
+        target,
+        params,
+        reuse,
+        &user,
+        page_id,
+    )
+    .map_err(ServerFnError::new)
 }
 
 /// Components that can display files of the given type (extension, any case, no dot).
@@ -106,14 +121,22 @@ pub async fn get_file_viewers(extension: String) -> Result<Vec<FileViewer>, Serv
 
 /// Opens `file` in the given viewer component; the viewer receives it as `params.file`.
 #[server]
-pub async fn open_file_viewer(plugin_id: u32, component: String, file: String, page_id: Option<String>) -> Result<SpawnedComponent, ServerFnError> {
+pub async fn open_file_viewer(
+    plugin_id: u32,
+    component: String,
+    file: String,
+    page_id: Option<String>,
+) -> Result<SpawnedComponent, ServerFnError> {
     let user = session_user().await?;
-    plugin_process_manager::open_file_viewer(plugin_id, &component, &file, &user, page_id).map_err(ServerFnError::new)
+    plugin_process_manager::open_file_viewer(plugin_id, &component, &file, &user, page_id)
+        .map_err(ServerFnError::new)
 }
 
 /// Closes a frontend (its tab was closed). The plugin's backend is told, and a `panel` backend ends with its last frontend.
 #[server]
 pub async fn close_frontend_process(frontend_process_id: u32) -> Result<(), ServerFnError> {
     let user = session_user().await?;
-    plugin_process_manager::close_frontend_of_user(frontend_process_id, &user).await.map_err(ServerFnError::new)
+    plugin_process_manager::close_frontend_of_user(frontend_process_id, &user)
+        .await
+        .map_err(ServerFnError::new)
 }

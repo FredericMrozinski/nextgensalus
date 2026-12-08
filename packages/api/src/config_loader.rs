@@ -38,12 +38,18 @@ pub struct FrameworkConfig {
 /// What can be configured in Salus (`salus.configurable.toml`, embedded in the server).
 pub fn salus_configurable() -> &'static Configurable {
     static CONFIGURABLE: OnceLock<Configurable> = OnceLock::new();
-    CONFIGURABLE.get_or_init(|| Configurable::parse(SALUS_CONFIGURABLE).expect("salus.configurable.toml is valid"))
+    CONFIGURABLE.get_or_init(|| {
+        Configurable::parse(SALUS_CONFIGURABLE).expect("salus.configurable.toml is valid")
+    })
 }
 
 fn framework_config_from(values: &Map<String, Value>) -> FrameworkConfig {
     FrameworkConfig {
-        plugins_dir: values.get("plugins_dir").and_then(Value::as_str).filter(|dir| !dir.is_empty()).map(PathBuf::from),
+        plugins_dir: values
+            .get("plugins_dir")
+            .and_then(Value::as_str)
+            .filter(|dir| !dir.is_empty())
+            .map(PathBuf::from),
     }
 }
 
@@ -51,7 +57,12 @@ fn framework_config_from(values: &Map<String, Value>) -> FrameworkConfig {
 /// unreadable file means defaults, so a typo cannot keep the server from starting.
 pub fn framework_config() -> &'static FrameworkConfig {
     static CONFIG: OnceLock<FrameworkConfig> = OnceLock::new();
-    CONFIG.get_or_init(|| framework_config_from(&load_effective(&framework_config_path(), salus_configurable())))
+    CONFIG.get_or_init(|| {
+        framework_config_from(&load_effective(
+            &framework_config_path(),
+            salus_configurable(),
+        ))
+    })
 }
 
 /// Creates the config directories on first start, then loads the framework configuration.
@@ -80,9 +91,13 @@ fn default_config_text(configurable: &Configurable) -> String {
         for line in setting.description.lines() {
             text.push_str(&format!("# {line}\n"));
         }
-        let default = setting.default.as_ref().map_or_else(|| "...".to_string(), |value| {
-            toml::Value::try_from(value).map_or_else(|_| value.to_string(), |value| value.to_string())
-        });
+        let default = setting.default.as_ref().map_or_else(
+            || "...".to_string(),
+            |value| {
+                toml::Value::try_from(value)
+                    .map_or_else(|_| value.to_string(), |value| value.to_string())
+            },
+        );
         text.push_str(&format!("# {} = {}\n", setting.key, default));
     }
     text
@@ -90,7 +105,11 @@ fn default_config_text(configurable: &Configurable) -> String {
 
 /// Writes the default config file if there is none. Returns whether it was created; an existing file is never touched.
 fn create_default_config(path: &Path, configurable: &Configurable) -> io::Result<bool> {
-    match fs::OpenOptions::new().write(true).create_new(true).open(path) {
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+    {
         Ok(mut file) => {
             io::Write::write_all(&mut file, default_config_text(configurable).as_bytes())?;
             Ok(true)
@@ -101,14 +120,19 @@ fn create_default_config(path: &Path, configurable: &Configurable) -> io::Result
 }
 
 pub fn config_root() -> PathBuf {
-    let dirs = ProjectDirs::from("org", "fredericmrozinski", "salus").expect("could not determine home directory");
+    let dirs = ProjectDirs::from("org", "fredericmrozinski", "salus")
+        .expect("could not determine home directory");
     config_root_for(dirs.config_dir(), dirs.data_dir())
 }
 
 /// On macOS the config and data directories are the same. The plugin installations live in
 /// `<data dir>/plugins`, so the configuration goes into a `config` folder of its own there.
 fn config_root_for(config_dir: &Path, data_dir: &Path) -> PathBuf {
-    if config_dir == data_dir { config_dir.join("config") } else { config_dir.to_path_buf() }
+    if config_dir == data_dir {
+        config_dir.join("config")
+    } else {
+        config_dir.to_path_buf()
+    }
 }
 
 /// The id of the theme Salus shows (`theme` in `salus.toml`): the `data-theme` of `theme.css`. Read on every call,
@@ -143,9 +167,14 @@ pub fn plugin_config_path(identifier: &str) -> io::Result<PathBuf> {
         && identifier != ".."
         && !identifier.contains(['/', '\\', '\0', ':']);
     if !valid {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("invalid plugin identifier {identifier:?}")));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("invalid plugin identifier {identifier:?}"),
+        ));
     }
-    Ok(config_root().join("plugins").join(format!("{identifier}.toml")))
+    Ok(config_root()
+        .join("plugins")
+        .join(format!("{identifier}.toml")))
 }
 
 // ============================================================================
@@ -170,7 +199,9 @@ pub fn read_stored(path: &Path) -> Result<Map<String, Value>, ConfigError> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Map::new()),
         Err(e) => return Err(e.into()),
     };
-    let table: toml::Table = text.parse().map_err(|e: toml::de::Error| ConfigError::Corrupt(e.to_string()))?;
+    let table: toml::Table = text
+        .parse()
+        .map_err(|e: toml::de::Error| ConfigError::Corrupt(e.to_string()))?;
     match serde_json::to_value(table) {
         Ok(Value::Object(map)) => Ok(map),
         _ => Err(ConfigError::Corrupt("not a table".into())),
@@ -190,11 +221,19 @@ pub fn load_effective(path: &Path, configurable: &Configurable) -> Map<String, V
 
 /// Applies `updates` (a value sets, `null` resets to the default) and returns the values then in effect.
 /// A config file that is unreadable is not overwritten.
-pub fn update(path: &Path, configurable: &Configurable, updates: &Map<String, Value>) -> Result<Map<String, Value>, ConfigError> {
+pub fn update(
+    path: &Path,
+    configurable: &Configurable,
+    updates: &Map<String, Value>,
+) -> Result<Map<String, Value>, ConfigError> {
     static WRITE_LOCK: Mutex<()> = Mutex::new(());
-    let _guard = WRITE_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = WRITE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let stored = read_stored(path)?;
-    let changed = configurable.apply(&stored, updates).map_err(ConfigError::Invalid)?;
+    let changed = configurable
+        .apply(&stored, updates)
+        .map_err(ConfigError::Invalid)?;
     if changed != stored {
         write_stored(path, &changed)?;
     }
@@ -203,7 +242,10 @@ pub fn update(path: &Path, configurable: &Configurable, updates: &Map<String, Va
 
 /// The settings of a plugin: its config file and what may be in it. A plugin without a configurable has no settings.
 fn plugin_settings(plugin: &Plugin) -> Result<(PathBuf, Configurable), ConfigError> {
-    Ok((plugin_config_path(&plugin.identifier())?, plugin.configurable.clone().unwrap_or_default()))
+    Ok((
+        plugin_config_path(&plugin.identifier())?,
+        plugin.configurable.clone().unwrap_or_default(),
+    ))
 }
 
 /// The values in effect for a plugin.
@@ -212,28 +254,41 @@ pub fn plugin_values(plugin: &Plugin) -> Result<Map<String, Value>, ConfigError>
     Ok(load_effective(&path, &configurable))
 }
 
-pub fn update_plugin_values(plugin: &Plugin, updates: &Map<String, Value>) -> Result<Map<String, Value>, ConfigError> {
+pub fn update_plugin_values(
+    plugin: &Plugin,
+    updates: &Map<String, Value>,
+) -> Result<Map<String, Value>, ConfigError> {
     let (path, configurable) = plugin_settings(plugin)?;
     update(&path, &configurable, updates)
 }
 
 /// Names of the settings that are set explicitly in a config file (the others are at their default).
 pub fn stored_keys(path: &Path) -> Vec<String> {
-    read_stored(path).map(|stored| stored.keys().cloned().collect()).unwrap_or_default()
+    read_stored(path)
+        .map(|stored| stored.keys().cloned().collect())
+        .unwrap_or_default()
 }
 
 pub fn plugin_stored_keys(plugin: &Plugin) -> Vec<String> {
-    plugin_config_path(&plugin.identifier()).map(|path| stored_keys(&path)).unwrap_or_default()
+    plugin_config_path(&plugin.identifier())
+        .map(|path| stored_keys(&path))
+        .unwrap_or_default()
 }
 
 /// Writes atomically: readers see the old or the new file, never a half-written one.
 fn write_stored(path: &Path, values: &Map<String, Value>) -> Result<(), ConfigError> {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let text = toml::to_string_pretty(values).map_err(|e| ConfigError::Invalid(e.to_string()))?;
-    let parent = path.parent().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no parent directory"))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no parent directory"))?;
     fs::create_dir_all(parent)?;
     let name = path.file_name().unwrap().to_string_lossy();
-    let temp = parent.join(format!(".{name}.{}.{}.tmp", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed)));
+    let temp = parent.join(format!(
+        ".{name}.{}.{}.tmp",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
     let result = fs::write(&temp, text).and_then(|_| fs::rename(&temp, path));
     if result.is_err() {
         let _ = fs::remove_file(&temp);
@@ -247,7 +302,8 @@ mod tests {
     use serde_json::json;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("salus-config-test-{}-{name}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("salus-config-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -270,21 +326,43 @@ mod tests {
     fn update_stores_validates_and_resets() {
         let path = temp_dir("update").join("plugins").join("p.toml");
         let c = sample();
-        assert_eq!(Value::Object(load_effective(&path, &c)), json!({"zoom": 1.5, "on": true}));
+        assert_eq!(
+            Value::Object(load_effective(&path, &c)),
+            json!({"zoom": 1.5, "on": true})
+        );
 
         let values = update(&path, &c, &updates(json!({"count": 3, "zoom": 2.0}))).unwrap();
-        assert_eq!(Value::Object(values), json!({"count": 3, "zoom": 2.0, "on": true}));
-        assert_eq!(Value::Object(load_effective(&path, &c)), json!({"count": 3, "zoom": 2.0, "on": true}));
+        assert_eq!(
+            Value::Object(values),
+            json!({"count": 3, "zoom": 2.0, "on": true})
+        );
+        assert_eq!(
+            Value::Object(load_effective(&path, &c)),
+            json!({"count": 3, "zoom": 2.0, "on": true})
+        );
         assert!(fs::read_to_string(&path).unwrap().contains("zoom = 2.0"));
 
-        assert!(matches!(update(&path, &c, &updates(json!({"count": "x"}))), Err(ConfigError::Invalid(_))));
-        assert!(matches!(update(&path, &c, &updates(json!({"other": 1}))), Err(ConfigError::Invalid(_))));
-        assert_eq!(read_stored(&path).unwrap().len(), 2, "a refused update changes nothing");
+        assert!(matches!(
+            update(&path, &c, &updates(json!({"count": "x"}))),
+            Err(ConfigError::Invalid(_))
+        ));
+        assert!(matches!(
+            update(&path, &c, &updates(json!({"other": 1}))),
+            Err(ConfigError::Invalid(_))
+        ));
+        assert_eq!(
+            read_stored(&path).unwrap().len(),
+            2,
+            "a refused update changes nothing"
+        );
 
         let values = update(&path, &c, &updates(json!({"zoom": null}))).unwrap();
         assert_eq!(values["zoom"], 1.5);
         assert!(!read_stored(&path).unwrap().contains_key("zoom"));
-        let leftovers: Vec<_> = fs::read_dir(path.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        let leftovers: Vec<_> = fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
         assert_eq!(leftovers.len(), 1, "no temp files are left behind");
     }
 
@@ -299,8 +377,14 @@ mod tests {
         let text = fs::read_to_string(&path).unwrap();
         assert!(text.contains("# theme = \"dark\""), "{text}");
         assert!(text.contains("# plugins_dir = \"\""), "{text}");
-        assert!(read_stored(&path).unwrap().is_empty(), "everything is commented out");
-        assert_eq!(Value::Object(load_effective(&path, c)), Value::Object(c.effective(&Map::new())));
+        assert!(
+            read_stored(&path).unwrap().is_empty(),
+            "everything is commented out"
+        );
+        assert_eq!(
+            Value::Object(load_effective(&path, c)),
+            Value::Object(c.effective(&Map::new()))
+        );
 
         fs::write(&path, "theme = \"light\"\n").unwrap();
         assert!(!create_default_config(&path, c).unwrap());
@@ -317,14 +401,22 @@ mod tests {
         let path = temp_dir("corrupt").join("p.toml");
         fs::write(&path, "this is = = not toml").unwrap();
         let c = sample();
-        assert_eq!(Value::Object(load_effective(&path, &c)), json!({"zoom": 1.5, "on": true}));
-        assert!(matches!(update(&path, &c, &updates(json!({"count": 1}))), Err(ConfigError::Corrupt(_))));
+        assert_eq!(
+            Value::Object(load_effective(&path, &c)),
+            json!({"zoom": 1.5, "on": true})
+        );
+        assert!(matches!(
+            update(&path, &c, &updates(json!({"count": 1}))),
+            Err(ConfigError::Corrupt(_))
+        ));
         assert_eq!(fs::read_to_string(&path).unwrap(), "this is = = not toml");
     }
 
     #[test]
     fn plugin_config_paths_cannot_leave_the_plugins_folder() {
-        assert!(plugin_config_path("org.example.a").unwrap().ends_with("plugins/org.example.a.toml"));
+        assert!(plugin_config_path("org.example.a")
+            .unwrap()
+            .ends_with("plugins/org.example.a.toml"));
         for bad in ["", ".", "..", "a/b", "a\\b", "c:x", "a\0b"] {
             assert!(plugin_config_path(bad).is_err(), "{bad:?}");
         }
@@ -334,28 +426,56 @@ mod tests {
     fn config_root_stays_apart_from_the_data_dir() {
         let same = Path::new("/home/u/Library/Application Support/salus");
         assert_eq!(config_root_for(same, same), same.join("config"));
-        assert_eq!(config_root_for(Path::new("/home/u/.config/salus"), Path::new("/home/u/.local/share/salus")), Path::new("/home/u/.config/salus"));
+        assert_eq!(
+            config_root_for(
+                Path::new("/home/u/.config/salus"),
+                Path::new("/home/u/.local/share/salus")
+            ),
+            Path::new("/home/u/.config/salus")
+        );
     }
 
     #[test]
     fn every_theme_of_the_settings_is_defined_in_the_stylesheet() {
         let css = include_str!("../../web/assets/theme.css");
-        let mut defined: Vec<&str> = css.split("data-theme=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
+        let mut defined: Vec<&str> = css
+            .split("data-theme=\"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
         defined.sort();
         defined.dedup();
-        let mut offered = salus_configurable().setting("theme").unwrap().choices.iter().map(String::as_str).collect::<Vec<_>>();
+        let mut offered = salus_configurable()
+            .setting("theme")
+            .unwrap()
+            .choices
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>();
         offered.sort();
         assert_eq!(defined, offered, "theme.css and the choices of `theme` in salus.configurable.toml must list the same themes");
-        assert_eq!(salus_configurable().setting("theme").unwrap().default, Some(serde_json::json!("dark")));
+        assert_eq!(
+            salus_configurable().setting("theme").unwrap().default,
+            Some(serde_json::json!("dark"))
+        );
     }
 
     #[test]
     fn the_salus_configurable_is_valid_and_feeds_the_framework_config() {
         let c = salus_configurable();
         assert!(c.setting("plugins_dir").is_some());
-        assert_eq!(framework_config_from(&c.effective(&Map::new())), FrameworkConfig::default());
+        assert_eq!(
+            framework_config_from(&c.effective(&Map::new())),
+            FrameworkConfig::default()
+        );
         let values = c.effective(&updates(json!({"plugins_dir": "/opt/plugins"})));
-        assert_eq!(framework_config_from(&values).plugins_dir, Some(PathBuf::from("/opt/plugins")));
-        assert_eq!(Path::new("/root/config").join("/opt/plugins"), Path::new("/opt/plugins"));
+        assert_eq!(
+            framework_config_from(&values).plugins_dir,
+            Some(PathBuf::from("/opt/plugins"))
+        );
+        assert_eq!(
+            Path::new("/root/config").join("/opt/plugins"),
+            Path::new("/opt/plugins")
+        );
     }
 }

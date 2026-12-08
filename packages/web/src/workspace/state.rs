@@ -1,8 +1,8 @@
-use dioxus::prelude::*;
-use std::collections::HashMap;
 use api::models::{FileViewer, SpawnedComponent, TargetPanel};
+use dioxus::prelude::*;
 use futures::channel::oneshot;
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 /// The four fixed slots that make up the workspace shell.
@@ -26,7 +26,12 @@ impl From<TargetPanel> for PanelId {
 }
 
 impl PanelId {
-    pub const ALL: [PanelId; 4] = [PanelId::Left, PanelId::Center, PanelId::Right, PanelId::Bottom];
+    pub const ALL: [PanelId; 4] = [
+        PanelId::Left,
+        PanelId::Center,
+        PanelId::Right,
+        PanelId::Bottom,
+    ];
 }
 
 /// Unique handle for a single open tab, scoped to the panel it lives in.
@@ -64,8 +69,16 @@ pub struct ViewerPickerRequest {
 }
 
 impl ViewerPickerRequest {
-    pub fn new(file: String, viewers: Vec<FileViewer>, reply: oneshot::Sender<Option<FileViewer>>) -> Self {
-        Self { file, viewers, reply: Rc::new(RefCell::new(Some(reply))) }
+    pub fn new(
+        file: String,
+        viewers: Vec<FileViewer>,
+        reply: oneshot::Sender<Option<FileViewer>>,
+    ) -> Self {
+        Self {
+            file,
+            viewers,
+            reply: Rc::new(RefCell::new(Some(reply))),
+        }
     }
 
     fn answer(&self, choice: Option<FileViewer>) {
