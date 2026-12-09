@@ -133,13 +133,13 @@ pub fn execute_plugin_backend_process(
 
     let policy = SandboxPolicy {
         // system folders: Python, libraries, config (read-only)
-        read_only: ["/usr", "/lib", "/lib64", "/bin", "/etc"]
+        read_only: ["/usr", "/lib", "/lib64"]
             .iter()
             .map(PathBuf::from)
             .collect(),
         // the plugin's own folder and the socket to Salus
         read_write: vec![plugin_folder.clone(), path.clone()],
-        // medical data: no internet while the backend runs
+        // no internet while the backend runs
         allow_network: false,
         // start inside the plugin folder
         working_dir: plugin_folder,
