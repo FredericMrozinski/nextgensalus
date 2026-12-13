@@ -1,0 +1,22 @@
+{
+    "name": "Salus user study",
+    "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+    "features": {
+        "ghcr.io/devcontainers/features/rust:1": {}
+    },
+    "hostRequirements": {
+        "cpus": 4,
+        "memory": "8gb"
+    },
+    // Heavy setup goes in onCreateCommand, so a Codespaces prebuild can run it in advance.
+    "onCreateCommand": "bash .devcontainer/setup.sh",
+    "forwardPorts": [
+        8080
+    ],
+    "portsAttributes": {
+        "8080": {
+            "label": "Salus",
+            "onAutoForward": "notify"
+        }
+    }
+}
