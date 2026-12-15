@@ -18,5 +18,11 @@
             "label": "Salus",
             "onAutoForward": "notify"
         }
+    },
+    // Participants don't edit Rust; rust-analyzer would only slow the Codespace down.
+    "customizations": {
+        "vscode": {
+            "extensions": ["-rust-lang.rust-analyzer"]
     }
+  }
 }

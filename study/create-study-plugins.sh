@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Creates the two study template plugins inside the repo (study/plugins/),
 # as copies of the Components Demo. Run once, on your own machine, from the repo root.
-# Each template: backend needs numpy, no install method, no setup.sh/run.sh/requirements.
+# Each template: backend needs numpy; a wrapper run.sh is given and set as entrypoint;
+# no install method, no setup.sh, no requirements.txt (that is the participant's task).
 set -euo pipefail
 
 SOURCE="$HOME/.local/share/salus/plugins/org.salus.componentsdemo"
@@ -27,6 +28,18 @@ make_template() {
 
   # backend needs numpy (crashes without it, so success is easy to see)
   sed -i '1a import numpy  # the study task: make this import work' "$dest/backend/plugin.py"
+
+  # given in both tasks: a wrapper that starts plugin.py with the plugin's venv,
+  # passing on all arguments (the socket path); set as the backend entrypoint
+  cat > "$dest/backend/run.sh" << 'WRAPPER'
+#!/bin/sh
+# Starts the backend with the plugin's own virtual environment (backend/.venv).
+cd "$(dirname "$0")" || exit 1
+exec .venv/bin/python plugin.py "$@"
+WRAPPER
+  chmod +x "$dest/backend/run.sh"
+  # only the backend entrypoint has this value; frontend entrypoints are untouched
+  sed -i 's|^entrypoint = "backend/plugin.py"|entrypoint = "backend/run.sh"|' "$dest/manifest.toml"
 
   echo "Created $dest"
 }

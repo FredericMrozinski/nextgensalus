@@ -10,7 +10,7 @@ api-version = 3
 entry-component = "main"
 
 [backend]
-entrypoint = "backend/plugin.py"
+entrypoint = "backend/run.sh"
 lifetime = "panel"
 
 [[frontend-component]]
