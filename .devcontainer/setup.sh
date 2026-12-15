@@ -27,4 +27,4 @@ chmod -R u+w "$PLUGINS"
 echo "== Pre-compiling Salus, so the first start is fast"
 (cd packages/web && dx build) || echo "Warning: pre-build failed; the first 'dx serve' will compile instead."
 
-echo "== Done. Start Salus with:  cd packages/web && dx serve"r
+echo "== Done. Start Salus with:  cd packages/web && dx serve"
