@@ -57,7 +57,7 @@ Useful commands:
    backend: frontend 30001 attached as component 'main'
    ```
 
-   and the Salus terminal shows no error for this plugin.
+   OR if the Salus terminal shows `[SALUS SDK - INFO] Connected to framework`.
 
 **Troubleshooting:**
 

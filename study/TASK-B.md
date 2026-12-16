@@ -61,7 +61,11 @@ the packages. You can watch this in the Salus terminal (lines starting with
    backend: frontend 30001 attached as component 'main'
    ```
 
-   and the Salus terminal shows no error for this plugin.
+   OR if the Salus terminal shows `[SALUS SDK - INFO] Connected to framework`.
+
+**Important:** Salus installs a plugin when it is new, or when its `version` in the
+`[description]` section of the manifest changed. This plugin is already known to
+Salus, so after changing the manifest, **increase its version**.
 
 **Troubleshooting:**
 

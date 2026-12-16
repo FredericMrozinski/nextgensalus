@@ -16,12 +16,13 @@ Open the form link you received and fill in the first section. Keep the form ope
 ## 2. Create your Codespace
 
 1. Open the Codespace link you received
-2. A VS Code window opens in your browser and sets itself up. **This takes about ??? minutes**. It is ready when the terminal at
+2. A VS Code window opens in your browser and sets itself up. **This can take up to 15 minutes**. It is ready when the terminal at
    the bottom accepts input.
 
 ## 3. Start Salus
 
-1. Open a new terminal in the codespace.
+1. Open a new terminal in the codespace. You'll need **two terminals**:
+the first one only for Salus, the second one for everything else.
 2. Run:
 
    ```
@@ -34,13 +35,14 @@ Open the form link you received and fill in the first section. Keep the form ope
 4. Open the **Ports** tab (next to the terminal), and click the globe icon next to
    **Salus (8080)**. In the new browser tab, add `/dev/login` to the end of the
    address.
-5. You should see Salus with two plugins in the sidebar: **Study Task A** and **Study Task B**.
+5. You should see Salus with two plugins in the sidebar: **Study Task B** and **Study Task A** (note: B is listed above A). It can take about 10 seconds after
+   the page loads until they appear.
 
 **Restarting Salus** (you will need this in the tasks): in the Salus
-terminal: **Ctrl+C**, then run `dx serve --hot-reload false` again, and
+terminal: **Ctrl+C**, then run `dx serve` again, and
 reload the Salus browser tab.
 
-For everything else, open a **second terminal**,
+For everything else, open a **second terminal** in the codespace,
 so Salus keeps running in the first one.
 
 ## 4. The tasks
