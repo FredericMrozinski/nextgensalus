@@ -8,7 +8,7 @@
         "cpus": 4,
         "memory": "8gb"
     },
-    // Heavy setup goes in onCreateCommand, so a Codespaces prebuild can run it in advance.
+    // Setup goes in onCreateCommand, so a Codespaces prebuild can run it in advance.
     "onCreateCommand": "bash .devcontainer/setup.sh",
     "forwardPorts": [
         8080

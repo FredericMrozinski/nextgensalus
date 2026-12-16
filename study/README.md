@@ -1,0 +1,60 @@
+# Salus user study: 
+
+Thank you for taking part! This study compares two ways of setting up the Python
+environment of a plugin for **Salus**, a framework that runs plugins written by
+different developers. You will solve the same small task twice, once in each way.
+
+**Time:** about 45 minutes in total (including ~10–15 minutes of automatic setup).
+**You need:** a GitHub account and a browser.
+
+> Please don't commit or push anything to the repository.
+
+## 1. Open the questionnaire
+
+Open the form link you received and fill in the first section. Keep the form open in a tab.
+
+## 2. Create your Codespace
+
+1. Open the Codespace link you received
+2. A VS Code window opens in your browser and sets itself up. **This takes about ??? minutes**. It is ready when the terminal at
+   the bottom accepts input.
+
+## 3. Start Salus
+
+1. Open a new terminal in the codespace.
+2. Run:
+
+   ```
+   cd /workspaces/nextgensalus/packages/web
+   dx serve --hot-reload false
+   ```
+
+3. Wait until a box with **"Serving web"** appears. Keep this terminal running;
+   this is where Salus prints its messages.
+4. Open the **Ports** tab (next to the terminal), and click the globe icon next to
+   **Salus (8080)**. In the new browser tab, add `/dev/login` to the end of the
+   address.
+5. You should see Salus with two plugins in the sidebar: **Study Task A** and **Study Task B**.
+
+**Restarting Salus** (you will need this in the tasks): in the Salus
+terminal: **Ctrl+C**, then run `dx serve --hot-reload false` again, and
+reload the Salus browser tab.
+
+For everything else, open a **second terminal**,
+so Salus keeps running in the first one.
+
+## 4. The tasks
+
+Do them in this order, and answer the form's questions after each one:
+
+1. [Task A](TASK-A.md): the original way
+2. [Task B](TASK-B.md): the new way
+
+Task descriptions are in the /study folder.
+
+## 5. Finish
+
+1. Answer the final questions in the form and submit it.
+2. Delete your Codespace, so it doesn't use your free GitHub hours.
+
+Thank you!

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates the two study template plugins inside the repo (study/plugins/),
-# as copies of the Components Demo. Run once, on your own machine, from the repo root.
+# as copies of the Components Demo.
 # Each template: backend needs numpy; a wrapper run.sh is given and set as entrypoint;
 # no install method, no setup.sh, no requirements.txt (that is the participant's task).
 set -euo pipefail
