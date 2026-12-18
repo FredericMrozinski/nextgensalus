@@ -26,14 +26,15 @@ The plugin is located at:
 ~/.local/share/salus/plugins/org.study.task-a
 ```
 
-This folder is not shown in the file explorer. Open its files from the terminal, e.g.
+This folder is not shown in the file explorer. Open or create its files from the terminal, e.g.
 `cd ~/.local/share/salus/plugins/org.study.task-a` and then `code <file name>`.
 
 ## How plugins currently set up their Python environment
-
-- The packages that a backend needs are listed in a file **`backend/requirements.txt`**,
+- The plugin deliberately has **no** `requirements.txt` and **no** `setup.sh` script yet:
+  creating them is your task.
+- The packages that a backend needs must be listed in a file **`backend/requirements.txt`**,
   one package name per line.
-- The plugin contains a **setup script** (for example `backend/setup.sh`) that creates
+- The plugin must contain a **setup script** (for example `backend/setup.sh`) that creates
   the virtual environment in `backend/.venv` and installs the packages from
   `requirements.txt` into it.
 - Salus does **not** run this script. Whoever installs the plugin runs it **by hand**,

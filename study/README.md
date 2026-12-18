@@ -16,7 +16,7 @@ Open the form link you received and fill in the first section. Keep the form ope
 ## 2. Create your Codespace
 
 1. Open the Codespace link you received
-2. A VS Code window opens in your browser and sets itself up. **This can take up to 15 minutes**. It is ready when the terminal at
+2. A VS Code window opens in your browser and sets itself up. **This can take up to 15 minutes for the first-time setup**. It is ready when the terminal at
    the bottom accepts input.
 
 ## 3. Start Salus
@@ -35,7 +35,7 @@ the first one only for Salus, the second one for everything else.
 4. Open the **Ports** tab (next to the terminal), and click the globe icon next to
    **Salus (8080)**. In the new browser tab, add `/dev/login` to the end of the
    address.
-5. You should see Salus with two plugins in the sidebar: **Study Task B** and **Study Task A** (note: B is listed above A). It can take about 10 seconds after
+5. You should see Salus with two plugins in the sidebar: **Study Task B** and **Study Task A** (note: B is listed above A and both appear with an S logo, so hover over them to  make sure which is which). It can take about 10 seconds after
    the page loads until they appear.
 
 **Restarting Salus** (you will need this in the tasks): in the Salus

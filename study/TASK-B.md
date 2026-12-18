@@ -24,7 +24,7 @@ The plugin is located at:
 ~/.local/share/salus/plugins/org.study.task-b
 ```
 
-As before, open its files from the terminal, e.g.
+As before, open or create its files from the terminal, e.g.
 `cd ~/.local/share/salus/plugins/org.study.task-b` and then `code <file name>`.
 
 ## The new way: declare the environment in the manifest
@@ -42,7 +42,7 @@ requirements = "backend/requirements.txt"
 
 - `python-version`: the Python version for the backend (e.g. `"3.11"`). If it isn't
   installed on the machine, Salus downloads it.
-- `requirements`: the path to a requirements file (relative to the plugin folder),
+- `requirements`: (once again, your task to create it) the path to a requirements file (relative to the plugin folder),
   listing the packages, one per line.
 
 When Salus starts, it notices the new or changed declaration, and **automatically**
